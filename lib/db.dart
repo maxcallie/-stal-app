@@ -212,6 +212,19 @@ class Db {
     await sb.from('kaart_elementen').delete().eq('id', id);
   }
 
+  /// Hele plattegrond leeg. Paarden blijven bestaan (zonder stal), tenzij [ookPaarden].
+  static Future<void> kaartLeegmaken({bool ookPaarden = false}) async {
+    const geen = '00000000-0000-0000-0000-000000000000';
+    if (ookPaarden) {
+      final rijen = await sb.from('paarden').select('foto_pad');
+      final fotos = [for (final r in rijen) if (r['foto_pad'] != null) r['foto_pad'] as String];
+      if (fotos.isNotEmpty) await sb.storage.from('paardenfotos').remove(fotos);
+      await sb.from('paarden').delete().neq('id', geen);
+    }
+    await sb.from('stallen').delete().neq('id', geen);
+    await sb.from('kaart_elementen').delete().neq('id', geen);
+  }
+
   // ---------- Mededelingen ----------
   static Future<void> plaatsMededeling(String titel, String bericht, {bool vastgepind = false}) async {
     await sb.from('mededelingen').insert({'titel': titel, 'bericht': bericht, 'vastgepind': vastgepind});

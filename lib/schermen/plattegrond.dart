@@ -61,7 +61,15 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   final _maat = <String, Size>{};
   final _naamVeld = TextEditingController();
   Timer? _naamTimer;
-  Rect? _grenzen; // bewerkstand: kaartgrenzen groeien alleen, zodat niets verspringt tijdens het slepen
+  Rect? _grenzen;
+
+  // Bewerkstand: plat bovenaanzicht met een vrije camera die nooit vanzelf beweegt.
+  static const _wereld = 6000.0; // grootte van de tekenvloer
+  static const _nul = 3000.0; // kaartcoördinaat 0,0 ligt midden op de tekenvloer
+  final _tc = TransformationController();
+  Size _beeld = Size.zero;
+  List<Stal> _laatsteStallen = const [];
+  List<KaartElement> _laatsteElementen = const [];
 
   @override
   void initState() {
@@ -74,11 +82,16 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
           _kanteling = _vanKant + (_naarKant - _vanKant) * t;
         });
       });
+    // De hoekgreep blijft even groot op het scherm, ook als je inzoomt
+    _tc.addListener(() {
+      if (_bewerken && _bewerkId != null && mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _anim.dispose();
+    _tc.dispose();
     _naamVeld.dispose();
     _naamTimer?.cancel();
     super.dispose();
@@ -101,10 +114,33 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
       _grenzen = null;
     });
     if (_bewerken) {
-      _animeer(0, 0);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _pasPassend());
     } else {
       _animeer(_standaardDraai, _standaardKanteling);
     }
+  }
+
+  /// Het deel van het scherm dat niet onder de kop en het paneel valt.
+  Rect get _zichtbaar => Rect.fromLTRB(12, 110, _beeld.width - 12, math.max(_beeld.height - 340, 230));
+
+  /// Camera zo zetten dat de hele kaart in beeld is.
+  void _pasPassend() {
+    if (_beeld.isEmpty) return;
+    Rect? r;
+    for (final s in _laatsteStallen) {
+      final v = _plek(s.id, s.x, s.y) & _grootte(s.id, s.breedte, s.diepte);
+      r = r == null ? v : r.expandToInclude(v);
+    }
+    for (final e in _laatsteElementen) {
+      final v = _plek(e.id, e.x, e.y) & _grootte(e.id, e.breedte, e.diepte);
+      r = r == null ? v : r.expandToInclude(v);
+    }
+    final vak = (r ?? const Rect.fromLTWH(0, 0, 300, 300)).inflate(20).shift(const Offset(_nul, _nul));
+    final zicht = _zichtbaar;
+    final schaal = math.min(zicht.width / vak.width, zicht.height / vak.height).clamp(0.25, 3.0);
+    final tx = zicht.left + (zicht.width - vak.width * schaal) / 2 - vak.left * schaal;
+    final ty = zicht.top + (zicht.height - vak.height * schaal) / 2 - vak.top * schaal;
+    _tc.value = Matrix4.translationValues(tx, ty, 0)..multiply(Matrix4.diagonal3Values(schaal, schaal, 1));
   }
 
   // Diepte van een punt in de kaart: groter = verder weg (wordt eerder getekend).
@@ -146,6 +182,8 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
                   final paarden = paardSnap.data ?? const <Paard>[];
                   final perStal = {for (final p in paarden) if (p.stalId != null) p.stalId!: p};
                   final admin = Db.profiel.value?.isAdmin ?? false;
+                  _laatsteStallen = stallen;
+                  _laatsteElementen = elementen;
                   Stal? gekozen;
                   Stal? bewerkStal;
                   KaartElement? bewerkElement;
@@ -159,7 +197,21 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
 
                   return Stack(
                     children: [
-                      Positioned(left: 0, right: 0, top: 60, bottom: _bewerken ? 300 : 230, child: _scene(stallen, elementen, perStal)),
+                      _bewerken
+                          ? Positioned.fill(child: _editor(stallen, elementen, perStal))
+                          : Positioned(left: 0, right: 0, top: 60, bottom: 230, child: _scene(stallen, elementen, perStal)),
+                      if (_bewerken)
+                        Positioned(
+                          right: 16,
+                          top: 120,
+                          child: Glas(
+                            child: IconButton(
+                              tooltip: 'Alles in beeld',
+                              onPressed: _pasPassend,
+                              icon: const Icon(Icons.fit_screen_rounded, color: K.groen),
+                            ),
+                          ),
+                        ),
                       Positioned(
                         left: 16,
                         right: 16,
@@ -695,6 +747,179 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     );
   }
 
+
+  // ---------------- Bewerkstand: plat bovenaanzicht ----------------
+  Widget _editor(List<Stal> stallen, List<KaartElement> elementen, Map<String, Paard> perStal) {
+    final schaal = _tc.value.getMaxScaleOnAxis();
+    final items = <Widget>[];
+    Rect? selectie;
+    bool selIsStal = false;
+
+    const volgorde = ['schuur', 'weide', 'bak', 'paddock', 'ruimte', 'gangpad', 'boom'];
+    final gesorteerd = [...elementen]..sort((a, b) => volgorde.indexOf(a.soort).compareTo(volgorde.indexOf(b.soort)));
+    for (final e in gesorteerd) {
+      final p = _plek(e.id, e.x, e.y);
+      final m = _grootte(e.id, e.breedte, e.diepte);
+      final vak = (p + const Offset(_nul, _nul)) & m;
+      if (e.id == _bewerkId) selectie = vak;
+      items.add(_versleepbaar(e.id, vak, Offset(e.x, e.y), (n) => Db.werkElementBij(e.id, {'x': n.dx, 'y': n.dy}), _bovenaanzicht(e)));
+    }
+    for (final st in stallen) {
+      final p = _plek(st.id, st.x, st.y);
+      final m = _grootte(st.id, st.breedte, st.diepte);
+      final vak = (p + const Offset(_nul, _nul)) & m;
+      if (st.id == _bewerkId) {
+        selectie = vak;
+        selIsStal = true;
+      }
+      final paard = perStal[st.id];
+      items.add(_versleepbaar(
+        st.id,
+        vak,
+        Offset(st.x, st.y),
+        (n) => Db.werkStalBij(st.id, {'x': n.dx, 'y': n.dy}),
+        Container(
+          decoration: BoxDecoration(
+            color: paard != null ? const Color(0xFFE6D29C) : const Color(0xFFD9CFB4),
+            border: Border.all(color: const Color(0xFF8C5E3A), width: 3),
+            borderRadius: BorderRadius.circular(3),
+          ),
+          padding: const EdgeInsets.all(3),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('${st.nummer}', style: tekst(13, color: const Color(0xFF5E4A2A), weight: FontWeight.w800)),
+            if (paard != null)
+              Text(paard.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(9, color: const Color(0xFF5E4A2A), weight: FontWeight.w600)),
+          ]),
+        ),
+      ));
+    }
+
+    final overlay = <Widget>[];
+    final sel = selectie;
+    final selId = _bewerkId;
+    if (sel != null && selId != null) {
+      final greep = 34 / schaal;
+      overlay.add(Positioned.fromRect(
+        rect: sel.inflate(3 / schaal),
+        child: IgnorePointer(
+          child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: K.wit, width: 3 / schaal), borderRadius: BorderRadius.circular(4))),
+        ),
+      ));
+      overlay.add(Positioned(
+        left: sel.right - greep / 2,
+        top: sel.bottom - greep / 2,
+        width: greep,
+        height: greep,
+        child: GestureDetector(
+          onPanUpdate: (det) => setState(() {
+            final huidig = _maat[selId] ?? sel.size;
+            final min = selIsStal ? 30.0 : 20.0;
+            _maat[selId] = Size((huidig.width + det.delta.dx).clamp(min, 1200.0), (huidig.height + det.delta.dy).clamp(min, 1200.0));
+          }),
+          onPanEnd: (_) => _bewaarMaat(selId, selIsStal),
+          child: Container(
+            decoration: BoxDecoration(
+              color: K.accent,
+              shape: BoxShape.circle,
+              border: Border.all(color: K.wit, width: 3 / schaal),
+              boxShadow: const [BoxShadow(color: Color(0x40172318), blurRadius: 6)],
+            ),
+            child: Icon(Icons.open_in_full_rounded, size: 16 / schaal, color: K.wit),
+          ),
+        ),
+      ));
+    }
+
+    return LayoutBuilder(builder: (context, c) {
+      final eerste = _beeld.isEmpty;
+      _beeld = c.biggest;
+      if (eerste) WidgetsBinding.instance.addPostFrameCallback((_) => _pasPassend());
+      return GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => setState(() => _bewerkId = null),
+        child: InteractiveViewer(
+          transformationController: _tc,
+          constrained: false,
+          minScale: 0.25,
+          maxScale: 4,
+          boundaryMargin: const EdgeInsets.all(double.infinity),
+          child: SizedBox(
+            width: _wereld,
+            height: _wereld,
+            child: Stack(children: [
+              const Positioned.fill(child: CustomPaint(painter: _Raster())),
+              ...items,
+              ...overlay,
+            ]),
+          ),
+        ),
+      );
+    });
+  }
+
+  /// Een onderdeel in de bewerkstand: tikken kiest het, slepen verplaatst het.
+  Widget _versleepbaar(String id, Rect vak, Offset origineel, Future<void> Function(Offset) opslaan, Widget child) {
+    return Positioned.fromRect(
+      rect: vak,
+      child: GestureDetector(
+        onTap: () => _kies(id),
+        onPanStart: (_) => _kies(id),
+        onPanUpdate: (det) => setState(() {
+          final huidig = _verplaatst[id] ?? origineel;
+          _verplaatst[id] = huidig + det.delta;
+        }),
+        onPanEnd: (_) async {
+          final p = _verplaatst[id];
+          if (p == null) return;
+          final gesnapt = Offset((p.dx / 2).roundToDouble() * 2, (p.dy / 2).roundToDouble() * 2);
+          setState(() => _verplaatst[id] = gesnapt);
+          try {
+            await opslaan(gesnapt);
+          } catch (e) {
+            if (mounted) {
+              toonMelding(context, 'Opslaan mislukt: $e', fout: true);
+              setState(() => _verplaatst.remove(id));
+            }
+          }
+        },
+        child: child,
+      ),
+    );
+  }
+
+  /// Hoe een onderdeel er van bovenaf uitziet in de bewerkstand.
+  Widget _bovenaanzicht(KaartElement e) {
+    switch (e.soort) {
+      case 'boom':
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFF1E4626), width: 2),
+            gradient: const RadialGradient(center: Alignment(-0.3, -0.3), colors: [Color(0xFF3E8049), Color(0xFF24562E)]),
+          ),
+        );
+      case 'schuur':
+        return Container(
+          foregroundDecoration: BoxDecoration(border: Border.all(color: const Color(0xFFB4533C), width: 5), borderRadius: BorderRadius.circular(6)),
+          child: _elementVloer(e),
+        );
+      case 'ruimte':
+        return Container(
+          foregroundDecoration: BoxDecoration(border: Border.all(color: const Color(0xFFB9A684), width: 3), borderRadius: BorderRadius.circular(4)),
+          child: _elementVloer(e),
+        );
+      case 'weide':
+      case 'paddock':
+      case 'bak':
+        return Container(
+          foregroundDecoration: BoxDecoration(border: Border.all(color: const Color(0xFFF4F0E4), width: 3), borderRadius: BorderRadius.circular(6)),
+          child: _elementVloer(e),
+        );
+      default:
+        return _elementVloer(e);
+    }
+  }
+
   // ---------------- Panelen: bekijken ----------------
   Widget get _greep => Center(
         child: Container(
@@ -805,17 +1030,43 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
             ),
         ],
       ),
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: K.oranje),
+          onPressed: (stallen.isEmpty && elementen.isEmpty) ? null : _leegmaken,
+          icon: const Icon(Icons.delete_sweep_outlined),
+          label: const Text('Kaart leegmaken'),
+        ),
+      ),
     ]);
   }
 
+  Future<void> _leegmaken() async {
+    final keuze = await showDialog<bool>(context: context, builder: (_) => const _LeegmaakVraag());
+    if (keuze == null) return;
+    try {
+      await Db.kaartLeegmaken(ookPaarden: keuze);
+      if (mounted) {
+        setState(() {
+          _bewerkId = null;
+          _gekozenStal = null;
+          _verplaatst.clear();
+          _maat.clear();
+        });
+        toonMelding(context, keuze ? 'Kaart en paarden verwijderd' : 'Kaart leeggemaakt');
+      }
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Leegmaken mislukt: $e', fout: true);
+    }
+  }
+
   Future<void> _voegToe(_Soort s, List<Stal> stallen, List<KaartElement> elementen) async {
-    // Nieuw onderdeel onder de bestaande kaart, zodat het niets overlapt
-    final vakken = [
-      for (final x in stallen) Rect.fromLTWH(x.x, x.y, x.breedte, x.diepte),
-      for (final x in elementen.where((e) => e.soort != 'boom')) Rect.fromLTWH(x.x, x.y, x.breedte, x.diepte),
-    ];
-    final x = vakken.isEmpty ? 0.0 : vakken.map((r) => r.left).reduce(math.min);
-    final y = vakken.isEmpty ? 0.0 : vakken.map((r) => r.bottom).reduce(math.max) + 24;
+    // Nieuw onderdeel midden in het zichtbare deel van de kaart
+    final midden = _beeld.isEmpty ? const Offset(_nul + 150, _nul + 150) : _tc.toScene(_zichtbaar.center);
+    final x = ((midden.dx - _nul - s.maat.width / 2) / 2).roundToDouble() * 2;
+    final y = ((midden.dy - _nul - s.maat.height / 2) / 2).roundToDouble() * 2;
     try {
       final String id;
       if (s.code == 'stal') {
@@ -1057,4 +1308,82 @@ class _Hek extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _Hek old) => old.horizontaal != horizontaal;
+}
+
+/// Bevestiging voor het leegmaken van de kaart: pas na het intypen van "leegmaken".
+/// Geeft true (ook paarden weg), false (alleen kaart) of null (annuleren).
+class _LeegmaakVraag extends StatefulWidget {
+  const _LeegmaakVraag();
+  @override
+  State<_LeegmaakVraag> createState() => _LeegmaakVraagState();
+}
+
+class _LeegmaakVraagState extends State<_LeegmaakVraag> {
+  final _veld = TextEditingController();
+  bool _ookPaarden = false;
+
+  @override
+  void dispose() {
+    _veld.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = _veld.text.trim().toLowerCase() == 'leegmaken';
+    return AlertDialog(
+      title: const Text('Hele kaart leegmaken?'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+          _ookPaarden
+              ? 'Alle stallen, weides, de rijbak en andere onderdelen worden verwijderd, en ook alle paarden met hun foto\'s. Dit kun je niet ongedaan maken.'
+              : 'Alle stallen, weides, de rijbak en andere onderdelen worden verwijderd. Paarden blijven bestaan, maar hebben daarna geen stal. Dit kun je niet ongedaan maken.',
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _ookPaarden,
+          onChanged: (v) => setState(() => _ookPaarden = v ?? false),
+          title: const Text('Ook alle paarden verwijderen'),
+        ),
+        const SizedBox(height: 4),
+        TextField(
+          controller: _veld,
+          autocorrect: false,
+          decoration: const InputDecoration(labelText: 'Typ "leegmaken" om te bevestigen'),
+          onChanged: (_) => setState(() {}),
+        ),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuleren')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: K.oranje),
+          onPressed: ok ? () => Navigator.pop(context, _ookPaarden) : null,
+          child: const Text('Leegmaken'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Lichte rasterlijnen op het gras, zodat je in de bewerkstand houvast hebt.
+class _Raster extends CustomPainter {
+  const _Raster();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fijn = Paint()
+      ..color = const Color(0x14000000)
+      ..strokeWidth = 1;
+    final grof = Paint()
+      ..color = const Color(0x24000000)
+      ..strokeWidth = 1.5;
+    for (double v = 0; v <= size.width; v += 20) {
+      final p = (v % 100 == 0) ? grof : fijn;
+      canvas.drawLine(Offset(v, 0), Offset(v, size.height), p);
+      canvas.drawLine(Offset(0, v), Offset(size.width, v), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Raster old) => false;
 }
