@@ -23,8 +23,8 @@ class DemoData {
   static final instellingen = Instellingen(stalNaam: 'Stal De Hoeve', woordenBuiten: 'buiten', woordenBinnen: 'binnen', laatsteSync: DateTime.now());
 
   static final stallen = ValueNotifier<List<Stal>>([
-    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 1}', nummer: i + 1, x: 12 + i * 58.0, y: 12, breedte: 56, diepte: 70, rij: 'A'),
-    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 7}', nummer: i + 7, x: 12 + i * 58.0, y: 132, breedte: 56, diepte: 70, rij: 'B'),
+    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 1}', nummer: i + 1, x: 0, y: 0, breedte: 56, diepte: 70, gang: 1, kant: 'links'),
+    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 7}', nummer: i + 7, x: 0, y: 0, breedte: 56, diepte: 70, gang: 1, kant: 'rechts'),
   ]);
 
   static final elementen = ValueNotifier<List<KaartElement>>([
@@ -131,7 +131,7 @@ class DemoData {
       };
 
   static Map<String, dynamic> stalMap(Stal s) =>
-      {'id': s.id, 'nummer': s.nummer, 'x': s.x, 'y': s.y, 'breedte': s.breedte, 'diepte': s.diepte, 'vergrendeld': s.vergrendeld, 'rij': s.rij, 'naam': s.naam};
+      {'id': s.id, 'nummer': s.nummer, 'x': s.x, 'y': s.y, 'breedte': s.breedte, 'diepte': s.diepte, 'vergrendeld': s.vergrendeld, 'gang': s.gang, 'kant': s.kant, 'naam': s.naam};
 
   /// Vinkjes van de ronde: "moment|paard-id"
   static final vinkjes = ValueNotifier<Set<String>>({'ochtend|demo-h2', 'ochtend|demo-h3'});

@@ -89,7 +89,7 @@ await test('stal indelen', '&tab=3', async (p) => {
   await tik(p, p.getByRole('button', { name: /Stal indelen/ }).last());
   await p.screenshot({ path: 'schermen/15-indelen.png' });
   const voor = await p.getByRole('button', { name: /^Stal \d+/ }).count();
-  await tik(p, p.getByRole('button', { name: 'Box toevoegen' }).first());
+  await tik(p, p.getByRole('button', { name: 'Box rechts' }).first());
   const na = await p.getByRole('button', { name: /^Stal \d+/ }).count();
   await tik(p, p.getByRole('button', { name: /^Stal 1, Bella/ }).first());
   await p.screenshot({ path: 'schermen/16-stal-aanpassen.png' });

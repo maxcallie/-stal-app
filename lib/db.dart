@@ -132,30 +132,7 @@ class Db {
     }
   }
 
-  /// Stal indelen: per rij het aantal boxen (rij A, B, C…). Hernummert alle stallen.
-  static Future<void> stalIndeling(List<int> rijen) async {
-    if (isDemo) {
-      final oud = [...DemoData.stallen.value]..sort((a, b) => '${a.rij}${a.nummer.toString().padLeft(4, '0')}'.compareTo('${b.rij}${b.nummer.toString().padLeft(4, '0')}'));
-      final nieuw = <Stal>[];
-      var n = 0;
-      for (var i = 0; i < rijen.length; i++) {
-        final letter = String.fromCharCode(65 + i);
-        final inRij = oud.where((s) => s.rij == letter).toList();
-        for (var k = 0; k < rijen[i]; k++) {
-          n++;
-          final bestaand = k < inRij.length ? inRij[k] : null;
-          nieuw.add(Stal(id: bestaand?.id ?? DemoData.nieuwId(), nummer: n, x: 0, y: 0, breedte: 56, diepte: 70, rij: letter));
-        }
-      }
-      final ids = nieuw.map((s) => s.id).toSet();
-      for (final p in DemoData.paarden.value) {
-        if (p.stalId != null && !ids.contains(p.stalId)) DemoData.werkPaardBij(p.id, {'stal_id': null});
-      }
-      DemoData.stallen.value = nieuw;
-      return;
-    }
-    await sb.rpc('stal_indeling', params: {'rijen': rijen});
-  }
+
 
   static Stream<List<KaartElement>> elementen() => _elementen.stream;
   static Stream<Map<String, Set<String>>> eigenaren() => _eigenaren.stream;
@@ -264,15 +241,16 @@ class Db {
     await sb.from('stallen').update({'x': x, 'y': y}).eq('id', id);
   }
 
-  static Future<String> nieuweStal(int nummer, double x, double y, {double breedte = 56, double diepte = 70, String rij = 'A'}) async {
+  static Future<String> nieuweStal(int nummer, {int gang = 1, String kant = 'links'}) async {
+    const x = 0.0, y = 0.0, breedte = 56.0, diepte = 70.0;
     if (isDemo) {
-      final s = Stal(id: DemoData.nieuwId(), nummer: nummer, x: x, y: y, breedte: breedte, diepte: diepte, rij: rij);
+      final s = Stal(id: DemoData.nieuwId(), nummer: nummer, x: x, y: y, breedte: breedte, diepte: diepte, gang: gang, kant: kant);
       DemoData.stallen.value = [...DemoData.stallen.value, s]..sort((a, b) => a.nummer.compareTo(b.nummer));
       return s.id;
     }
     final res = await sb
         .from('stallen')
-        .insert({'nummer': nummer, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte, 'rij': rij})
+        .insert({'nummer': nummer, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte, 'gang': gang, 'kant': kant})
         .select('id')
         .single();
     return res['id'] as String;

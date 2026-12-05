@@ -8,6 +8,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'paard.dart';
+import 'indeling.dart';
 import 'stal_bewerken.dart';
 
 /// Kleuren van het stalbord: warm en rustig.
@@ -89,12 +90,8 @@ class _StalbordSchermState extends State<StalbordScherm> {
     final klaar = metStal.where((p) => _klaar(vinkjes, p)).length;
     final totaal = metStal.length;
 
-    // Rijen: A, B, C… met hun stallen in volgorde
-    final rijen = <String, List<Stal>>{};
-    for (final s in stallen) {
-      rijen.putIfAbsent(s.rij, () => []).add(s);
-    }
-    final rijSleutels = rijen.keys.toList()..sort();
+    // Gangen, elk met een linker- en rechterkant, in volgorde vanaf de ingang
+    final gangen = {for (final s in stallen) s.gang}.toList()..sort();
 
     final filterAantal = {
       _Filter.alles: metStal.length,
@@ -104,41 +101,55 @@ class _StalbordSchermState extends State<StalbordScherm> {
     };
 
     final secties = <Widget>[];
-    for (final r in rijSleutels) {
-      final lijst = rijen[r]!;
-      final tegels = <Widget>[];
-      for (final s in lijst) {
-        final p = perStal[s.id];
-        if (p == null) {
-          if (_filter == _Filter.alles) {
-            tegels.add(_VrijeTegel(
-              stal: s,
-              admin: admin,
-              onTap: admin ? () => _toewijzen(s, paarden, stallen) : null,
-              onBewerk: admin ? () => bewerkStal(context, s, stallen, paarden) : null,
-            ));
-          }
-          continue;
-        }
-        if (!_past(p, vinkjes)) continue;
-        tegels.add(_Tegel(
-          paard: p,
+    Widget? tegelVoor(Stal s) {
+      final p = perStal[s.id];
+      if (p == null) {
+        if (_filter != _Filter.alles) return null;
+        return _VrijeTegel(
           stal: s,
-          deken: _deken(p),
-          voer: _voer(p),
-          klaar: _klaar(vinkjes, p),
-          middag: _middag,
-          onVink: () => _vink(p, !_klaar(vinkjes, p)),
+          admin: admin,
+          onTap: admin ? () => _toewijzen(s, paarden, stallen) : null,
           onBewerk: admin ? () => bewerkStal(context, s, stallen, paarden) : null,
-        ));
+        );
       }
-      if (tegels.isEmpty) continue;
-      final van = lijst.first.nummer, tot = lijst.last.nummer;
+      if (!_past(p, vinkjes)) return null;
+      return _Tegel(
+        paard: p,
+        stal: s,
+        deken: _deken(p),
+        voer: _voer(p),
+        klaar: _klaar(vinkjes, p),
+        middag: _middag,
+        onVink: () => _vink(p, !_klaar(vinkjes, p)),
+        onBewerk: admin ? () => bewerkStal(context, s, stallen, paarden) : null,
+      );
+    }
+
+    for (final g in gangen) {
+      final kanten = <String, List<Widget>>{};
+      for (final kant in ['links', 'rechts']) {
+        final lijst = stallen.where((s) => s.gang == g && s.kant == kant).toList()..sort((a, b) => a.nummer.compareTo(b.nummer));
+        kanten[kant] = lijst.map(tegelVoor).whereType<Widget>().toList();
+      }
+      if (kanten.values.every((l) => l.isEmpty)) continue;
       secties.add(Padding(
         padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
-        child: Text(rijSleutels.length == 1 ? 'Stal $van tot $tot' : 'Rij $r · stal $van tot $tot', style: _titel(20)),
+        child: Text(gangen.length == 1 ? 'De stalgang' : 'Gang $g', style: _titel(20)),
       ));
-      secties.add(_Raster(children: tegels));
+      secties.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final kant in ['links', 'rechts']) ...[
+          if (kant == 'rechts') const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Text(kant == 'links' ? 'Links' : 'Rechts', style: tekst(13, weight: FontWeight.w800, color: _SB.grijs)),
+              ),
+              for (final t in kanten[kant]!) Padding(padding: const EdgeInsets.only(bottom: 10), child: t),
+            ]),
+          ),
+        ],
+      ]));
     }
     if (zonderStal.isNotEmpty && (_filter == _Filter.alles)) {
       secties.add(Padding(
@@ -150,8 +161,8 @@ class _StalbordSchermState extends State<StalbordScherm> {
           _Tegel(paard: p, stal: null, deken: _deken(p), voer: _voer(p), klaar: false, middag: _middag, onVink: null),
       ]));
     }
-    if (paarden.isEmpty && stalSnapLeeg(stallen)) {
-      secties.add(_LegeStal(admin: admin));
+    if (stallen.isEmpty) {
+      secties.insert(0, _LegeStal(admin: admin));
     } else if (secties.isEmpty) {
       secties.add(Padding(
         padding: const EdgeInsets.symmetric(vertical: 40),
@@ -544,10 +555,18 @@ class _LegeStal extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           admin
-              ? 'Deel eerst je stal in (Beheer › Stal indelen) en voeg daarna de paarden toe.'
+              ? 'Zet je stalgang klaar: boxen links en rechts, vanaf de ingang. Daarna plaats je de paarden.'
               : 'Een beheerder zet binnenkort de stallen en paarden klaar.',
           style: tekst(14, color: _SB.grijs),
         ),
+        if (admin) ...[
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const IndelingScherm())),
+            icon: const Icon(Icons.grid_view_rounded),
+            label: const Text('Stal indelen'),
+          ),
+        ],
       ]),
     );
   }

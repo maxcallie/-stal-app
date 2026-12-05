@@ -30,10 +30,14 @@ class Stal {
   final int nummer;
   final double x, y, breedte, diepte;
   final bool vergrendeld;
-  final String rij;
+  final int gang;
+  final String kant; // 'links' of 'rechts'
   final String? naam;
 
-  Stal({required this.id, required this.nummer, required this.x, required this.y, required this.breedte, required this.diepte, this.vergrendeld = false, this.rij = 'A', this.naam});
+  Stal({required this.id, required this.nummer, required this.x, required this.y, required this.breedte, required this.diepte, this.vergrendeld = false, this.gang = 1, this.kant = 'links', this.naam});
+
+  bool get links => kant != 'rechts';
+  String get plek => 'Gang $gang · ${links ? 'links' : 'rechts'}';
 
   /// "Stal 4" of "Stal 4 · Hengstenbox"
   String get label => (naam?.trim().isNotEmpty ?? false) ? 'Stal $nummer · ${naam!.trim()}' : 'Stal $nummer';
@@ -46,7 +50,8 @@ class Stal {
         breedte: _d(m['breedte']),
         diepte: _d(m['diepte']),
         vergrendeld: m['vergrendeld'] ?? false,
-        rij: m['rij'] ?? 'A',
+        gang: (m['gang'] as num?)?.toInt() ?? 1,
+        kant: m['kant'] == 'rechts' ? 'rechts' : 'links',
         naam: m['naam'],
       );
 }

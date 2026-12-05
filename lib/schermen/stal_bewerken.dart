@@ -6,7 +6,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'paard.dart';
 
-/// Eén box aanpassen: nummer, naam, rij, paard, of verwijderen. Alleen voor beheerders.
+/// Eén box aanpassen: nummer, naam, gang en kant, paard, of verwijderen. Alleen voor beheerders.
 Future<void> bewerkStal(BuildContext context, Stal stal, List<Stal> stallen, List<Paard> paarden) {
   return showModalBottomSheet(
     context: context,
@@ -31,7 +31,8 @@ class _StalBewerken extends StatefulWidget {
 class _StalBewerkenState extends State<_StalBewerken> {
   late final _nummer = TextEditingController(text: '${widget.stal.nummer}');
   late final _naam = TextEditingController(text: widget.stal.naam);
-  late String _rij = widget.stal.rij;
+  late int _gang = widget.stal.gang;
+  late String _kant = widget.stal.kant;
   Paard? _paard;
   Paard? _paardWas;
   bool _bezig = false;
@@ -50,11 +51,9 @@ class _StalBewerkenState extends State<_StalBewerken> {
     super.dispose();
   }
 
-  List<String> get _rijen {
-    final r = {for (final s in widget.stallen) s.rij}.toList()..sort();
-    final volgende = String.fromCharCode((r.isEmpty ? 64 : r.last.codeUnitAt(0)) + 1);
-    if (volgende.codeUnitAt(0) <= 90) r.add(volgende);
-    return r;
+  List<int> get _gangen {
+    final g = {1, for (final s in widget.stallen) s.gang}.toList()..sort();
+    return g;
   }
 
   Future<void> _kiesPaard() async {
@@ -123,7 +122,8 @@ class _StalBewerkenState extends State<_StalBewerken> {
       await Db.werkStalBij(widget.stal.id, {
         'nummer': n,
         'naam': _naam.text.trim().isEmpty ? null : _naam.text.trim(),
-        'rij': _rij,
+        'gang': _gang,
+        'kant': _kant,
       });
       if (_paard?.id != _paardWas?.id) {
         if (_paardWas != null) await Db.zetPaardInStal(_paardWas!.id, null);
@@ -186,16 +186,24 @@ class _StalBewerkenState extends State<_StalBewerken> {
             ),
           ]),
           const SizedBox(height: 16),
-          Text('Rij', style: tekst(13, weight: FontWeight.w700, color: K.grijs)),
+          Text('Plek in de stal', style: tekst(13, weight: FontWeight.w700, color: K.grijs)),
           const SizedBox(height: 6),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final r in _rijen)
-              ChoiceChip(
-                label: Text(widget.stallen.any((s) => s.rij == r) ? 'Rij $r' : 'Nieuwe rij $r'),
-                selected: _rij == r,
-                onSelected: (_) => setState(() => _rij = r),
-              ),
-          ]),
+          if (_gangen.length > 1) ...[
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final g in _gangen)
+                ChoiceChip(label: Text('Gang $g'), selected: _gang == g, onSelected: (_) => setState(() => _gang = g)),
+            ]),
+            const SizedBox(height: 8),
+          ],
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'links', label: Text('Links'), icon: Icon(Icons.west_rounded, size: 18)),
+              ButtonSegment(value: 'rechts', label: Text('Rechts'), icon: Icon(Icons.east_rounded, size: 18)),
+            ],
+            selected: {_kant},
+            onSelectionChanged: (k) => setState(() => _kant = k.first),
+          ),
           const SizedBox(height: 16),
           Text('Paard in deze stal', style: tekst(13, weight: FontWeight.w700, color: K.grijs)),
           const SizedBox(height: 6),

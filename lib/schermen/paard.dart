@@ -449,7 +449,7 @@ class _PaardFormulierState extends State<PaardFormulier> {
                       decoration: const InputDecoration(labelText: 'Stal'),
                       items: [
                         const DropdownMenuItem<String?>(value: null, child: Text('Nog geen stal')),
-                        for (final s in stallen) DropdownMenuItem<String?>(value: s.id, child: Text('Stal ${s.nummer} · rij ${s.rij}')),
+                        for (final s in stallen) DropdownMenuItem<String?>(value: s.id, child: Text('${s.label} · ${s.plek}')),
                       ],
                       onChanged: (v) => setState(() => _stalId = v),
                     ),
