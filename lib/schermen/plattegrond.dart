@@ -429,7 +429,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
       ];
 
   /// Zichtbaar deel van het scherm bij de platte kaart (onder de knoppen, boven het paneel).
-  Rect get _zichtKijk => Rect.fromLTRB(14, 180, _beeldKijk.width - 70, math.max(_beeldKijk.height - 250, 300));
+  Rect get _zichtKijk => Rect.fromLTRB(6, 186, _beeldKijk.width - 6, math.max(_beeldKijk.height - 240, 320));
 
   void _zoomKijk(double factor) {
     if (_beeldKijk.isEmpty) return;
@@ -453,7 +453,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     for (final v in bron) {
       r = r == null ? v : r.expandToInclude(v);
     }
-    final vak = (r ?? const Rect.fromLTWH(0, 0, 300, 300)).inflate(16).shift(const Offset(_nul, _nul));
+    final vak = (r ?? const Rect.fromLTWH(0, 0, 300, 300)).inflate(8).shift(const Offset(_nul, _nul));
     final zicht = _zichtKijk;
     final schaal = math.min(zicht.width / vak.width, zicht.height / vak.height).clamp(0.3, 3.0);
     final tx = zicht.left + (zicht.width - vak.width * schaal) / 2 - vak.left * schaal;
@@ -1419,7 +1419,10 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
         _greep,
         Text('Tik op een stal', style: kop(20)),
         const SizedBox(height: 4),
-        Text('Je ziet dan meteen het paard, de dekens en het voer. Sleep om de stal te draaien.', style: tekst(14, color: const Color(0xFF4F5E54))),
+        Text(_drieD
+            ? 'Je ziet dan meteen het paard, de dekens en het voer. Sleep om de stal te draaien.'
+            : 'Je ziet dan meteen het paard, de dekens en het voer. Knijp om in te zoomen voor meer details.',
+            style: tekst(14, color: const Color(0xFF4F5E54))),
       ]);
     }
     if (paard == null) {
@@ -2149,6 +2152,9 @@ class _StalTegel extends StatelessWidget {
     required this.onTap,
   });
 
+  /// "Regendeken 100g" → "Regen 100g", zodat het op de stal past.
+  static String _kort(String d) => d.replaceAll(RegExp(r'deken', caseSensitive: false), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
   static bool _heeftDeken(String? d) {
     final t = (d ?? '').trim().toLowerCase();
     return t.isNotEmpty && t != 'geen' && t != '-' && t != 'nee';
@@ -2175,8 +2181,8 @@ class _StalTegel extends StatelessWidget {
         inhoud.add(Container(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
           decoration: BoxDecoration(color: dekenNodig ? const Color(0xFF2F5A8A) : const Color(0xCCFFFFFF), borderRadius: BorderRadius.circular(4)),
-          child: Text(dekenNodig ? deken!.trim() : 'Geen deken',
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(6.5, color: dekenNodig ? K.wit : K.grijs, weight: FontWeight.w700)),
+          child: Text(dekenNodig ? _kort(deken!) : 'Geen deken',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(7, color: dekenNodig ? K.wit : K.grijs, weight: FontWeight.w800)),
         ));
       }
       if (detail >= 2 && (voer ?? '').trim().isNotEmpty) {
