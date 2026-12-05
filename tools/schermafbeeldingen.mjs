@@ -1,0 +1,72 @@
+// Maakt schermafbeeldingen van de demostand en test het koppelen van een paard aan een stal.
+// Draait in GitHub Actions na elke build; de resultaten komen op de branch "schermafbeeldingen".
+import { chromium } from 'playwright';
+import { mkdirSync, writeFileSync } from 'fs';
+
+const basis = process.env.BASIS ?? 'http://localhost:8080/-stal-app/';
+mkdirSync('schermen', { recursive: true });
+const log = [];
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+
+async function open(q) {
+  const page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() !== 'debug') log.push(`[${q}] ${m.type()}: ${m.text()}`); });
+  page.on('pageerror', (e) => log.push(`[${q}] PAGEERROR ${e.message}`));
+  await page.goto(basis + '?demo' + q, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(6000);
+  return page;
+}
+
+const schermen = [
+  ['01-home', ''],
+  ['02-plattegrond', '&tab=1'],
+  ['03-stal-gekozen', '&tab=1&stal=1'],
+  ['04-vrije-stal', '&tab=1&stal=4'],
+  ['05-bewerken', '&tab=1&bewerk=1'],
+  ['06-diensten', '&tab=2'],
+  ['07-beheer', '&tab=3'],
+];
+for (const [naam, q] of schermen) {
+  const p = await open(q);
+  await p.screenshot({ path: `schermen/${naam}.png` });
+  await p.close();
+}
+
+// Test 1: een stal aantikken in de 3D-kaart
+{
+  const p = await open('&tab=1');
+  try {
+    await p.getByRole('button', { name: 'Stal 4, vrij' }).click({ timeout: 10000 });
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: 'schermen/10-stal-aangetikt.png' });
+    const ok = (await p.getByText('Stal 4 is vrij').count()) > 0;
+    log.push('TEST stal aantikken: ' + (ok ? 'OK' : 'paneel niet gezien'));
+  } catch (e) {
+    log.push('TEST stal aantikken FOUT: ' + e.message.split('\n')[0]);
+    await p.screenshot({ path: 'schermen/10-fout.png' });
+  }
+  await p.close();
+}
+
+// Test 2: paard toewijzen aan een vrije stal
+{
+  const p = await open('&tab=1&stal=4');
+  try {
+    await p.getByRole('button', { name: 'Paard toewijzen' }).click({ timeout: 10000 });
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: 'schermen/11-toewijzen-lijst.png' });
+    await p.getByText('Fleur', { exact: true }).first().click({ timeout: 10000 });
+    await p.waitForTimeout(2500);
+    await p.screenshot({ path: 'schermen/12-na-toewijzen.png' });
+    const ok = (await p.getByText('Stal 4 is vrij').count()) === 0;
+    log.push('TEST paard toewijzen: ' + (ok ? 'OK' : 'stal nog vrij'));
+  } catch (e) {
+    log.push('TEST paard toewijzen FOUT: ' + e.message.split('\n')[0]);
+    await p.screenshot({ path: 'schermen/12-fout.png' });
+  }
+  await p.close();
+}
+
+writeFileSync('schermen/log.txt', log.join('\n') + '\n');
+await browser.close();

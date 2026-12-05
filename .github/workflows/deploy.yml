@@ -17,6 +17,8 @@ concurrency:
 jobs:
   bouwen:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -34,6 +36,24 @@ jobs:
         run: flutter build web --release --base-href /${{ github.event.repository.name }}/
       - name: Oude service worker opruimen
         run: cp tools/opruim_service_worker.js build/web/flutter_service_worker.js
+      - name: Schermafbeeldingen van de demo
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/site && cp -r build/web "/tmp/site/${{ github.event.repository.name }}"
+          (cd /tmp/site && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          cd tools
+          npm init -y >/dev/null
+          npm i playwright@1 >/dev/null 2>&1
+          npx playwright install --with-deps chromium >/dev/null 2>&1
+          BASIS="http://localhost:8080/${{ github.event.repository.name }}/" node schermafbeeldingen.mjs
+      - name: Schermafbeeldingen bewaren
+        continue-on-error: true
+        run: |
+          cd tools/schermen
+          git init -q -b schermafbeeldingen
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -q -m "Schermafbeeldingen ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" HEAD:schermafbeeldingen
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web

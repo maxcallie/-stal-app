@@ -1,0 +1,165 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'models.dart';
+
+/// Demostand (open de app met ?demo): voorbeeldgegevens in het geheugen,
+/// zonder inloggen. Handig om te laten zien en voor de automatische schermafbeeldingen.
+final bool isDemo = kIsWeb && Uri.base.queryParameters.containsKey('demo');
+
+class DemoData {
+  static var _volgnummer = 100;
+  static String nieuwId() => 'demo-${_volgnummer++}';
+
+  static final profiel = Profiel(id: 'demo-ik', naam: 'Max (demo)', agendaNaam: 'Max', agendaKleur: '2', rol: 'admin', goedgekeurd: true);
+  static final profielen = <Profiel>[
+    profiel,
+    Profiel(id: 'demo-p2', naam: 'Sanne de Vries', agendaNaam: 'Sanne', agendaKleur: '6', rol: 'lid', goedgekeurd: true),
+    Profiel(id: 'demo-p3', naam: 'Tom Jansen', agendaNaam: 'Tom', agendaKleur: '7', rol: 'lid', goedgekeurd: true),
+    Profiel(id: 'demo-p4', naam: 'Lisa Bakker', agendaNaam: 'Lisa', agendaKleur: '3', rol: 'lid', goedgekeurd: true),
+  ];
+
+  static final instellingen = Instellingen(stalNaam: 'Stal De Hoeve', woordenBuiten: 'buiten', woordenBinnen: 'binnen', laatsteSync: DateTime.now());
+
+  static final stallen = ValueNotifier<List<Stal>>([
+    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 1}', nummer: i + 1, x: 12 + i * 58.0, y: 12, breedte: 56, diepte: 70),
+    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 7}', nummer: i + 7, x: 12 + i * 58.0, y: 132, breedte: 56, diepte: 70),
+  ]);
+
+  static final elementen = ValueNotifier<List<KaartElement>>([
+    KaartElement(id: 'demo-e1', soort: 'schuur', naam: 'Stal', x: 0, y: 0, breedte: 372, diepte: 214, vergrendeld: true),
+    KaartElement(id: 'demo-e2', soort: 'gangpad', naam: 'Gangpad', x: 12, y: 86, breedte: 346, diepte: 42),
+    KaartElement(id: 'demo-e3', soort: 'ruimte', naam: 'Voerkamer', x: 384, y: 12, breedte: 84, diepte: 70),
+    KaartElement(id: 'demo-e4', soort: 'ruimte', naam: 'Zadelkamer', x: 384, y: 132, breedte: 84, diepte: 70),
+    KaartElement(id: 'demo-e5', soort: 'weide', naam: 'Weide Noord', x: 0, y: 240, breedte: 220, diepte: 150),
+    KaartElement(id: 'demo-e6', soort: 'bak', naam: 'Rijbak', x: 236, y: 240, breedte: 232, diepte: 110),
+    KaartElement(id: 'demo-e7', soort: 'paddock', naam: 'Paddock', x: 236, y: 362, breedte: 110, diepte: 90),
+    KaartElement(id: 'demo-e8', soort: 'ingang', naam: 'Ingang', x: 380, y: 410, breedte: 64, diepte: 30),
+    KaartElement(id: 'demo-e9', soort: 'parkeren', naam: 'Parkeren', x: 0, y: 410, breedte: 156, diepte: 56),
+  ]);
+
+  static final paarden = ValueNotifier<List<Paard>>([
+    _paard('demo-h1', 'Bella', 'KWPN', 12, 'demo-s1', 'Regendeken 100g', 'Staldeken 200g', '1 schep brok + supplement', '1 schep brok, 3 kg hooi'),
+    _paard('demo-h2', 'Duke', 'Fries', 9, 'demo-s2', 'Regendeken 0g', '', '1 schep brok, 2 kg hooi', '1 schep brok, 3 kg hooi'),
+    _paard('demo-h3', 'Luna', 'Welsh pony', 15, 'demo-s3', '', 'Staldeken 100g', '½ schep brok', '½ schep brok, mash'),
+    _paard('demo-h4', 'Storm', 'Haflinger', 7, 'demo-s5', 'Regendeken 50g', '', '2 kg hooi', '1 schep brok, 2 kg hooi'),
+    _paard('demo-h5', 'Joep', 'Shetlander', 21, 'demo-s7', '', '', 'Alleen hooi', 'Alleen hooi'),
+    _paard('demo-h6', 'Nova', 'KWPN', 6, 'demo-s8', 'Regendeken 200g', 'Staldeken 300g', '1,5 schep brok', '1,5 schep brok, 4 kg hooi'),
+    _paard('demo-h7', 'Max', 'Tinker', 14, 'demo-s10', 'Regendeken 0g', '', '1 schep brok', '1 schep brok'),
+    _paard('demo-h8', 'Fleur', 'NRPS', 10, null, 'Regendeken 100g', 'Staldeken 100g', '1 schep brok, lijnzaad', '1 schep brok, 3 kg hooi'),
+  ]);
+
+  static Paard _paard(String id, String naam, String ras, int leeftijd, String? stal, String dekO, String dekM, String voerO, String voerA) => Paard(
+        id: id,
+        naam: naam,
+        ras: ras,
+        leeftijd: leeftijd,
+        stalId: stal,
+        dekenOchtend: dekO,
+        dekenMiddag: dekM,
+        voerOchtend: voerO,
+        voerAvond: voerA,
+        bijgewerktOp: DateTime.now().subtract(const Duration(hours: 20)),
+        bijgewerktDoor: 'demo-p2',
+      );
+
+  static final eigenaren = ValueNotifier<Map<String, Set<String>>>({
+    'demo-h1': {'demo-p2'},
+    'demo-h2': {'demo-p3'},
+    'demo-h6': {'demo-ik'},
+  });
+
+  static final diensten = ValueNotifier<List<Dienst>>(_maakDiensten());
+  static List<Dienst> _maakDiensten() {
+    final vandaag = DateTime.now();
+    final d0 = DateTime(vandaag.year, vandaag.month, vandaag.day);
+    final namen = ['Sanne', 'Tom', null, 'Lisa', 'Max', null, 'Sanne', 'Tom', 'Lisa', null, 'Max', 'Sanne', null, 'Tom'];
+    final ids = {'Sanne': 'demo-p2', 'Tom': 'demo-p3', 'Lisa': 'demo-p4', 'Max': 'demo-ik'};
+    final lijst = <Dienst>[];
+    for (var i = 0; i < 7; i++) {
+      final dag = d0.add(Duration(days: i - 1));
+      for (var j = 0; j < 2; j++) {
+        final naam = namen[(i * 2 + j) % namen.length];
+        lijst.add(Dienst(
+          id: 'demo-d$i$j',
+          soort: j == 0 ? 'buiten' : 'binnen',
+          titel: j == 0 ? 'Buitenzetten' : 'Binnenzetten',
+          begintOp: dag.add(Duration(hours: j == 0 ? 8 : 16, minutes: j == 0 ? 0 : 30)),
+          naam: naam,
+          profielId: naam == null ? null : ids[naam],
+          kleurId: naam == null ? null : {'Sanne': '6', 'Tom': '7', 'Lisa': '3', 'Max': '2'}[naam],
+        ));
+      }
+    }
+    return lijst;
+  }
+
+  static final mededelingen = ValueNotifier<List<Mededeling>>([
+    Mededeling(
+      id: 'demo-m1',
+      titel: 'Weidewissel maandag',
+      bericht: 'De paarden van stal 1 t/m 6 gaan naar Weide Noord. Graag de hekken controleren bij het buitenzetten.',
+      vastgepind: true,
+      aangemaaktOp: DateTime.now().subtract(const Duration(hours: 5)),
+    ),
+  ]);
+
+  // Omzetten naar database-rijen, zodat wijzigingen net zo werken als in de echte app.
+  static Map<String, dynamic> paardMap(Paard p) => {
+        'id': p.id,
+        'naam': p.naam,
+        'ras': p.ras,
+        'leeftijd': p.leeftijd,
+        'foto_pad': p.fotoPad,
+        'deken_ochtend': p.dekenOchtend,
+        'deken_middag': p.dekenMiddag,
+        'voer_ochtend': p.voerOchtend,
+        'voer_avond': p.voerAvond,
+        'stal_id': p.stalId,
+        'eigenaar_id': p.eigenaarId,
+        'bijgewerkt_door': p.bijgewerktDoor,
+        'bijgewerkt_op': p.bijgewerktOp?.toUtc().toIso8601String(),
+      };
+
+  static Map<String, dynamic> stalMap(Stal s) =>
+      {'id': s.id, 'nummer': s.nummer, 'x': s.x, 'y': s.y, 'breedte': s.breedte, 'diepte': s.diepte, 'vergrendeld': s.vergrendeld};
+
+  static Map<String, dynamic> elementMap(KaartElement e) => {
+        'id': e.id,
+        'soort': e.soort,
+        'naam': e.naam,
+        'x': e.x,
+        'y': e.y,
+        'breedte': e.breedte,
+        'diepte': e.diepte,
+        'vergrendeld': e.vergrendeld,
+      };
+
+  static void werkPaardBij(String id, Map<String, dynamic> velden) {
+    paarden.value = [
+      for (final p in paarden.value)
+        if (p.id == id)
+          Paard.fromMap({...paardMap(p), ...velden, 'bijgewerkt_op': DateTime.now().toUtc().toIso8601String(), 'bijgewerkt_door': profiel.id})
+        else
+          p
+    ]..sort((a, b) => a.naam.compareTo(b.naam));
+  }
+
+  static void werkStalBij(String id, Map<String, dynamic> velden) {
+    stallen.value = [for (final s in stallen.value) s.id == id ? Stal.fromMap({...stalMap(s), ...velden}) : s]
+      ..sort((a, b) => a.nummer.compareTo(b.nummer));
+  }
+
+  static void werkElementBij(String id, Map<String, dynamic> velden) {
+    elementen.value = [for (final e in elementen.value) e.id == id ? KaartElement.fromMap({...elementMap(e), ...velden}) : e];
+  }
+
+  /// Een stream die meteen de huidige waarde geeft en daarna elke wijziging.
+  static Stream<T> volg<T>(ValueNotifier<T> bron) => Stream<T>.multi((c) {
+        c.add(bron.value);
+        void luister() => c.add(bron.value);
+        bron.addListener(luister);
+        c.onCancel = () => bron.removeListener(luister);
+      });
+}

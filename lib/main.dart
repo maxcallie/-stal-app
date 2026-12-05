@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
 import 'db.dart';
+import 'demo.dart';
 import 'models.dart';
 import 'schermen/beheer.dart';
 import 'schermen/diensten.dart';
@@ -20,6 +21,12 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('nl');
   await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  if (isDemo) {
+    Db.profiel.value = DemoData.profiel;
+    Db.instellingen.value = DemoData.instellingen;
+    // Toegankelijkheidslaag aan, zodat schermlezers (en de automatische tests) de knoppen vinden
+    SemanticsBinding.instance.ensureSemantics();
+  }
   runApp(const StalApp());
 }
 
@@ -81,6 +88,7 @@ class _AuthPoortState extends State<AuthPoort> {
 
   @override
   Widget build(BuildContext context) {
+    if (isDemo) return const Shell();
     if (_laden) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (sb.auth.currentSession == null) return const LoginScherm();
     return ValueListenableBuilder<Profiel?>(
@@ -302,13 +310,13 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  int _index = 0;
+  int _index = isDemo ? (int.tryParse(Uri.base.queryParameters['tab'] ?? '') ?? 0) : 0;
 
   @override
   void initState() {
     super.initState();
     // Bij openen de agenda bijwerken; fouten hier zijn niet erg.
-    Db.agenda('sync').catchError((_) => <String, dynamic>{});
+    if (!isDemo) Db.agenda('sync').catchError((_) => <String, dynamic>{});
   }
 
   void ga(int i) => setState(() => _index = i);
