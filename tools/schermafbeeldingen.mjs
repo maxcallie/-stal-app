@@ -64,6 +64,8 @@ await test('paard afvinken', '&tab=1&tijd=ochtend', async (p) => {
 });
 
 await test('vrije stal vullen', '&tab=1&tijd=ochtend', async (p) => {
+  await p.mouse.wheel(0, 1300);
+  await p.waitForTimeout(1200);
   await tik(p, p.getByRole('button', { name: 'Stal 4, vrij' }).first());
   await p.screenshot({ path: 'schermen/11-kies-paard.png' });
   await tik(p, p.locator('[aria-label*="Fleur"], flt-semantics:has-text("Fleur")').last());
