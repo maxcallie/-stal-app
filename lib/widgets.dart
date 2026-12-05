@@ -48,9 +48,9 @@ class Kaart extends StatelessWidget {
         padding: padding,
         decoration: BoxDecoration(
           color: kleur,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
           border: rand == null ? null : Border.all(color: rand!),
-          boxShadow: const [BoxShadow(color: Color(0x14172318), blurRadius: 20, offset: Offset(0, 6))],
+          boxShadow: const [BoxShadow(color: Color(0x0F1E2420), blurRadius: 2, offset: Offset(0, 1))],
         ),
         child: child,
       );

@@ -177,17 +177,10 @@ class _LoginSchermState extends State<LoginScherm> {
 
   @override
   Widget build(BuildContext context) {
-    const licht = Color(0xFFCFE0D3);
-    InputDecoration veld(String label) => InputDecoration(
-          labelText: label,
-          labelStyle: const TextStyle(color: licht),
-          filled: true,
-          fillColor: const Color(0x14FFFFFF),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0x33FFFFFF))),
-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: K.accent, width: 2)),
-        );
+    const licht = K.grijs;
+    InputDecoration veld(String label) => InputDecoration(labelText: label);
     return Scaffold(
-      backgroundColor: K.groen,
+      backgroundColor: K.achtergrond,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -201,22 +194,21 @@ class _LoginSchermState extends State<LoginScherm> {
                     Container(
                       width: 64,
                       height: 64,
-                      decoration: const BoxDecoration(color: K.accent, shape: BoxShape.circle),
+                      decoration: const BoxDecoration(color: K.groen, shape: BoxShape.circle),
                       child: const Icon(Icons.house_siding_rounded, color: K.wit, size: 32),
                     ),
                     const SizedBox(height: 24),
-                    Text('Welkom bij de stal-app', style: kop(32, color: K.wit)),
+                    Text('Welkom bij de stal-app', style: kop(36)),
                     const SizedBox(height: 10),
                     Text('Het stalbord, de paarden en de binnen- en buitenzetdiensten van de stal, op één plek.', style: tekst(16, color: licht)),
                     const SizedBox(height: 28),
                     if (_nieuw) ...[
-                      TextField(controller: _naam, style: const TextStyle(color: K.wit), decoration: veld('Je naam'), autofillHints: const [AutofillHints.name]),
+                      TextField(controller: _naam, decoration: veld('Je naam'), autofillHints: const [AutofillHints.name]),
                       const SizedBox(height: 12),
                     ],
                     TextField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
-                      style: const TextStyle(color: K.wit),
                       decoration: veld('E-mailadres'),
                       autofillHints: const [AutofillHints.email],
                     ),
@@ -224,7 +216,6 @@ class _LoginSchermState extends State<LoginScherm> {
                     TextField(
                       controller: _wachtwoord,
                       obscureText: true,
-                      style: const TextStyle(color: K.wit),
                       decoration: veld('Wachtwoord'),
                       autofillHints: [_nieuw ? AutofillHints.newPassword : AutofillHints.password],
                       onSubmitted: (_) => _metEmail(),
@@ -233,7 +224,7 @@ class _LoginSchermState extends State<LoginScherm> {
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: K.accent, foregroundColor: K.wit, minimumSize: const Size(44, 52)),
+                        style: FilledButton.styleFrom(backgroundColor: K.groen, foregroundColor: K.wit, minimumSize: const Size(44, 52)),
                         onPressed: _bezig ? null : _metEmail,
                         child: _bezig
                             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: K.wit))
@@ -243,16 +234,16 @@ class _LoginSchermState extends State<LoginScherm> {
                     Center(
                       child: TextButton(
                         onPressed: () => setState(() => _nieuw = !_nieuw),
-                        child: Text(_nieuw ? 'Ik heb al een account' : 'Nog geen account? Maak er een', style: tekst(14, color: K.wit, weight: FontWeight.w600)),
+                        child: Text(_nieuw ? 'Ik heb al een account' : 'Nog geen account? Maak er een', style: tekst(14, color: K.accentDonker, weight: FontWeight.w700)),
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Divider(color: Color(0x33FFFFFF)),
+                    const Divider(color: K.lijn),
                     const SizedBox(height: 8),
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: K.wit, foregroundColor: K.groen, minimumSize: const Size(44, 52)),
+                        style: FilledButton.styleFrom(backgroundColor: K.wit, foregroundColor: K.tekst, minimumSize: const Size(44, 52), side: const BorderSide(color: K.lijn)),
                         onPressed: _google,
                         icon: const Icon(Icons.login_rounded),
                         label: const Text('Inloggen met Google'),
@@ -364,7 +355,7 @@ class _ShellState extends State<Shell> {
                             child: Tooltip(
                               message: iconen[i].$2,
                               child: Material(
-                                color: i == _index ? K.accent : Colors.transparent,
+                                color: i == _index ? K.achtergrond : Colors.transparent,
                                 shape: const CircleBorder(),
                                 child: InkWell(
                                   customBorder: const CircleBorder(),
@@ -372,7 +363,7 @@ class _ShellState extends State<Shell> {
                                   child: SizedBox(
                                     width: 52,
                                     height: 52,
-                                    child: Icon(iconen[i].$1, color: i == _index ? K.wit : const Color(0xFFD3E0D6), semanticLabel: iconen[i].$2),
+                                    child: Icon(iconen[i].$1, color: i == _index ? K.tekst : const Color(0xFFD3D8D0), semanticLabel: iconen[i].$2),
                                   ),
                                 ),
                               ),

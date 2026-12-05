@@ -42,10 +42,10 @@ class _BeheerSchermState extends State<BeheerScherm> {
             final gemiddeld = verdeling.isEmpty ? 0.0 : verdeling.map((e) => e.$2).reduce((a, b) => a + b) / verdeling.length;
 
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 48, 20, 120),
+              padding: const EdgeInsets.fromLTRB(14, 48, 14, 120),
               children: [
                 Row(children: [
-                  Expanded(child: Text('Beheer', style: kop(26))),
+                  Expanded(child: Text('Beheer', style: kop(34))),
                   const Pil('Beheerder', achter: K.groen, voor: K.wit),
                 ]),
                 const SizedBox(height: 16),

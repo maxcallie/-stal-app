@@ -17,7 +17,7 @@ class PaardScherm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: K.wit,
+      backgroundColor: K.achtergrond,
       body: StreamBuilder<List<Paard>>(
         stream: Db.paarden(),
         builder: (context, snap) {
@@ -47,23 +47,24 @@ class PaardScherm extends StatelessWidget {
                     Transform.translate(
                       offset: const Offset(0, -28),
                       child: Container(
-                        decoration: const BoxDecoration(color: K.wit, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+                        decoration: const BoxDecoration(color: K.achtergrond, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
                         padding: const EdgeInsets.fromLTRB(20, 22, 20, 40),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text(p.naam, style: kop(28)),
+                                Text(p.naam, style: kop(34)),
                                 const SizedBox(height: 8),
                                 Wrap(spacing: 6, runSpacing: 6, children: [
-                                  if (p.ras != null && p.ras!.isNotEmpty) Pil(p.ras!),
-                                  if (p.leeftijd != null) Pil('${p.leeftijd} jaar'),
+                                  if (p.ras != null && p.ras!.isNotEmpty) Pil(p.ras!, achter: K.wit),
+                                  if (p.leeftijd != null) Pil('${p.leeftijd} jaar', achter: K.wit),
                                 ]),
                               ]),
                             ),
                             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                               Text('Stal', style: tekst(12, color: K.grijs)),
-                              Text(stal == null ? '–' : '${stal.nummer}', style: kop(26, color: K.accentDonker)),
+                              Text(stal == null ? '–' : '${stal.nummer}', style: kop(30, color: K.accentDonker)),
+                              if (stal?.naam?.trim().isNotEmpty ?? false) Text(stal!.naam!.trim(), style: tekst(12, color: K.grijs, weight: FontWeight.w600)),
                             ]),
                           ]),
                           const SizedBox(height: 20),
@@ -214,7 +215,7 @@ class _VoerRij extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: K.lijn)),
+        decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(18)),
         child: Row(children: [
           Container(
             width: 40,

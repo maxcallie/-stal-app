@@ -131,7 +131,7 @@ class DemoData {
       };
 
   static Map<String, dynamic> stalMap(Stal s) =>
-      {'id': s.id, 'nummer': s.nummer, 'x': s.x, 'y': s.y, 'breedte': s.breedte, 'diepte': s.diepte, 'vergrendeld': s.vergrendeld, 'rij': s.rij};
+      {'id': s.id, 'nummer': s.nummer, 'x': s.x, 'y': s.y, 'breedte': s.breedte, 'diepte': s.diepte, 'vergrendeld': s.vergrendeld, 'rij': s.rij, 'naam': s.naam};
 
   /// Vinkjes van de ronde: "moment|paard-id"
   static final vinkjes = ValueNotifier<Set<String>>({'ochtend|demo-h2', 'ochtend|demo-h3'});

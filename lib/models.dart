@@ -31,8 +31,12 @@ class Stal {
   final double x, y, breedte, diepte;
   final bool vergrendeld;
   final String rij;
+  final String? naam;
 
-  Stal({required this.id, required this.nummer, required this.x, required this.y, required this.breedte, required this.diepte, this.vergrendeld = false, this.rij = 'A'});
+  Stal({required this.id, required this.nummer, required this.x, required this.y, required this.breedte, required this.diepte, this.vergrendeld = false, this.rij = 'A', this.naam});
+
+  /// "Stal 4" of "Stal 4 · Hengstenbox"
+  String get label => (naam?.trim().isNotEmpty ?? false) ? 'Stal $nummer · ${naam!.trim()}' : 'Stal $nummer';
 
   factory Stal.fromMap(Map<String, dynamic> m) => Stal(
         id: m['id'],
@@ -43,6 +47,7 @@ class Stal {
         diepte: _d(m['diepte']),
         vergrendeld: m['vergrendeld'] ?? false,
         rij: m['rij'] ?? 'A',
+        naam: m['naam'],
       );
 }
 

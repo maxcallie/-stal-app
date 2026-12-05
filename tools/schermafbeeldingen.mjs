@@ -88,7 +88,29 @@ await test('stal indelen', '&tab=3', async (p) => {
   await p.waitForTimeout(1200);
   await tik(p, p.getByRole('button', { name: /Stal indelen/ }).last());
   await p.screenshot({ path: 'schermen/15-indelen.png' });
-  return (await p.getByText(/Rij toevoegen/).count()) > 0 ? 'OK' : 'scherm niet gezien';
+  const voor = await p.getByRole('button', { name: /^Stal \d+/ }).count();
+  await tik(p, p.getByRole('button', { name: 'Box toevoegen' }).first());
+  const na = await p.getByRole('button', { name: /^Stal \d+/ }).count();
+  await tik(p, p.getByRole('button', { name: /^Stal 1, Bella/ }).first());
+  await p.screenshot({ path: 'schermen/16-stal-aanpassen.png' });
+  await tik(p, p.getByRole('textbox', { name: /Naam/ }).first());
+  await p.keyboard.type('Hengstenbox');
+  await p.waitForTimeout(500);
+  await tik(p, p.getByRole('button', { name: 'Opslaan' }).first());
+  await p.screenshot({ path: 'schermen/17-na-aanpassen.png' });
+  const naam = (await p.getByRole('button', { name: /Stal 1 · Hengstenbox/ }).count()) > 0;
+  return `boxen ${voor} -> ${na}, naam ${naam ? 'OK' : 'niet gezien'}`;
+});
+
+await test('stal lang indrukken', '&tab=1&tijd=ochtend', async (p) => {
+  const vak = await p.getByRole('button', { name: /^Bella, stal 1/ }).first().boundingBox({ timeout: 10000 });
+  await p.mouse.move(vak.x + vak.width / 2, vak.y + 40);
+  await p.mouse.down();
+  await p.waitForTimeout(900);
+  await p.mouse.up();
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: 'schermen/18-lang-indrukken.png' });
+  return (await p.getByText(/aanpassen/).count()) > 0 ? 'OK' : 'blad niet gezien';
 });
 
 writeFileSync('schermen/log.txt', log.join('\n') + '\n');

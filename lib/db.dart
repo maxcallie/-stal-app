@@ -264,15 +264,15 @@ class Db {
     await sb.from('stallen').update({'x': x, 'y': y}).eq('id', id);
   }
 
-  static Future<String> nieuweStal(int nummer, double x, double y, {double breedte = 56, double diepte = 70}) async {
+  static Future<String> nieuweStal(int nummer, double x, double y, {double breedte = 56, double diepte = 70, String rij = 'A'}) async {
     if (isDemo) {
-      final s = Stal(id: DemoData.nieuwId(), nummer: nummer, x: x, y: y, breedte: breedte, diepte: diepte);
+      final s = Stal(id: DemoData.nieuwId(), nummer: nummer, x: x, y: y, breedte: breedte, diepte: diepte, rij: rij);
       DemoData.stallen.value = [...DemoData.stallen.value, s]..sort((a, b) => a.nummer.compareTo(b.nummer));
       return s.id;
     }
     final rij = await sb
         .from('stallen')
-        .insert({'nummer': nummer, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte})
+        .insert({'nummer': nummer, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte, 'rij': rij})
         .select('id')
         .single();
     return rij['id'] as String;

@@ -8,6 +8,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'paard.dart';
+import 'stal_bewerken.dart';
 
 /// Kleuren van het stalbord: warm en rustig.
 class _SB {
@@ -109,7 +110,14 @@ class _StalbordSchermState extends State<StalbordScherm> {
       for (final s in lijst) {
         final p = perStal[s.id];
         if (p == null) {
-          if (_filter == _Filter.alles) tegels.add(_VrijeTegel(stal: s, admin: admin, onTap: admin ? () => _toewijzen(s, paarden, stallen) : null));
+          if (_filter == _Filter.alles) {
+            tegels.add(_VrijeTegel(
+              stal: s,
+              admin: admin,
+              onTap: admin ? () => _toewijzen(s, paarden, stallen) : null,
+              onBewerk: admin ? () => bewerkStal(context, s, stallen, paarden) : null,
+            ));
+          }
           continue;
         }
         if (!_past(p, vinkjes)) continue;
@@ -121,6 +129,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
           klaar: _klaar(vinkjes, p),
           middag: _middag,
           onVink: () => _vink(p, !_klaar(vinkjes, p)),
+          onBewerk: admin ? () => bewerkStal(context, s, stallen, paarden) : null,
         ));
       }
       if (tegels.isEmpty) continue;
@@ -209,6 +218,11 @@ class _StalbordSchermState extends State<StalbordScherm> {
             ],
           ),
         ),
+        if (admin && stallen.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+            child: Text('Tip: houd een tegel ingedrukt om de stal aan te passen.', style: tekst(12.5, color: _SB.grijs)),
+          ),
         ...secties,
       ],
     );
@@ -305,7 +319,8 @@ class _Tegel extends StatelessWidget {
   final String voer;
   final bool klaar, middag;
   final VoidCallback? onVink;
-  const _Tegel({required this.paard, required this.stal, required this.deken, required this.voer, required this.klaar, required this.middag, required this.onVink});
+  final VoidCallback? onBewerk;
+  const _Tegel({required this.paard, required this.stal, required this.deken, required this.voer, required this.klaar, required this.middag, required this.onVink, this.onBewerk});
 
   @override
   Widget build(BuildContext context) {
@@ -321,6 +336,7 @@ class _Tegel extends StatelessWidget {
         elevation: 0,
         child: InkWell(
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaardScherm(paardId: paard.id))),
+          onLongPress: onBewerk,
           child: Semantics(
             button: true,
             label: '${paard.naam}${stal == null ? '' : ', stal ${stal!.nummer}'}',
@@ -334,9 +350,10 @@ class _Tegel extends StatelessWidget {
                       left: 10,
                       top: 10,
                       child: Container(
+                        constraints: const BoxConstraints(maxWidth: 120),
                         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                         decoration: BoxDecoration(color: const Color(0xE6FFFFFF), borderRadius: BorderRadius.circular(99)),
-                        child: Text('Stal ${stal!.nummer}', style: tekst(12, weight: FontWeight.w800, color: _SB.tekst)),
+                        child: Text(stal!.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(12, weight: FontWeight.w800, color: _SB.tekst)),
                       ),
                     ),
                   if (onVink != null)
@@ -402,7 +419,8 @@ class _VrijeTegel extends StatelessWidget {
   final Stal stal;
   final bool admin;
   final VoidCallback? onTap;
-  const _VrijeTegel({required this.stal, required this.admin, this.onTap});
+  final VoidCallback? onBewerk;
+  const _VrijeTegel({required this.stal, required this.admin, this.onTap, this.onBewerk});
 
   @override
   Widget build(BuildContext context) {
@@ -412,6 +430,7 @@ class _VrijeTegel extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onBewerk,
         borderRadius: BorderRadius.circular(22),
         child: Container(
           height: 92,
@@ -423,7 +442,7 @@ class _VrijeTegel extends StatelessWidget {
           child: Row(children: [
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Stal ${stal.nummer}', style: tekst(15, weight: FontWeight.w800, color: _SB.tekst)),
+                Text(stal.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(15, weight: FontWeight.w800, color: _SB.tekst)),
                 Text(admin ? 'Vrij · paard plaatsen' : 'Vrij', style: tekst(12.5, color: _SB.grijs)),
               ]),
             ),

@@ -37,7 +37,7 @@ class HomeScherm extends StatelessWidget {
             final openWeek = alle.where((d) => d.open && d.begintOp.isAfter(nu) && d.begintOp.isBefore(weekEind)).length;
 
             return ListView(
-              padding: const EdgeInsets.only(bottom: 120),
+              padding: const EdgeInsets.fromLTRB(0, 0, 0, 120),
               children: [
                 _Kop(
                   stalNaam: Db.instellingen.value?.stalNaam ?? 'Onze stal',
@@ -48,9 +48,9 @@ class HomeScherm extends StatelessWidget {
                   open: openWeek,
                 ),
                 Transform.translate(
-                  offset: const Offset(0, -44),
+                  offset: Offset.zero,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -105,7 +105,7 @@ class HomeScherm extends StatelessWidget {
                                       child: SizedBox(
                                         width: 60,
                                         child: Column(children: [
-                                          PaardAvatar(paard),
+                                          PaardAvatar(paard, grootte: 58),
                                           const SizedBox(height: 4),
                                           Text(paard.naam, style: tekst(12, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
                                         ]),
@@ -137,58 +137,53 @@ class _Kop extends StatelessWidget {
   final int paarden, vandaag, open;
   const _Kop({required this.stalNaam, required this.datum, required this.groet, required this.paarden, required this.vandaag, required this.open});
 
-  Widget _tegel(String getal, String label, {Color kleur = K.wit}) => Expanded(
+  Widget _tegel(String getal, String label, {Color kleur = K.tekst}) => Expanded(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: const Color(0x14FFFFFF),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0x1FFFFFFF)),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(18)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(getal, style: kop(22, color: kleur)),
-            Text(label, style: tekst(12, color: const Color(0xFFB9CDBE))),
+            Text(getal, style: kop(24, color: kleur)),
+            const SizedBox(height: 2),
+            Text(label, style: tekst(12, color: K.grijs, weight: FontWeight.w500)),
           ]),
         ),
       );
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 48, 20, 68),
-      decoration: const BoxDecoration(
-        color: K.groen,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 48, 14, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
             Container(
-              width: 44,
-              height: 44,
-              decoration: const BoxDecoration(color: K.accent, shape: BoxShape.circle),
-              child: const Icon(Icons.house_siding_rounded, color: K.wit, size: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(99)),
+              child: Text(datum, style: tekst(13, weight: FontWeight.w700)),
             ),
-            const SizedBox(width: 10),
-            Expanded(child: Text(stalNaam, style: kop(17, color: K.wit))),
-            IconButton(
-              tooltip: 'Mijn profiel',
-              style: IconButton.styleFrom(backgroundColor: const Color(0x14FFFFFF), fixedSize: const Size(44, 44)),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfielScherm())),
-              icon: const Icon(Icons.person_outline_rounded, color: K.wit),
+            const Spacer(),
+            Material(
+              color: K.wit,
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: 'Mijn profiel',
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfielScherm())),
+                icon: const Icon(Icons.person_outline_rounded, color: K.tekst),
+              ),
             ),
           ]),
-          const SizedBox(height: 18),
-          Text(datum, style: tekst(13, color: const Color(0xFFB9CDBE))),
-          Text(groet, style: kop(28, color: K.wit)),
+          const SizedBox(height: 14),
+          Text(groet, style: kop(34)),
+          const SizedBox(height: 4),
+          Text(stalNaam, style: tekst(15, color: K.grijs, weight: FontWeight.w500)),
           const SizedBox(height: 16),
           Row(children: [
             _tegel('$paarden', 'paarden'),
             const SizedBox(width: 8),
             _tegel('$vandaag', 'diensten vandaag'),
             const SizedBox(width: 8),
-            _tegel('$open', 'open deze week', kleur: const Color(0xFFFCD34D)),
+            _tegel('$open', 'open deze week', kleur: K.oranjeTekst),
           ]),
         ],
       ),

@@ -4,8 +4,9 @@ import '../db.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'stal_bewerken.dart';
 
-/// Stal indelen: per rij het aantal boxen. Het stalbord volgt deze volgorde.
+/// Stal indelen: rijen met boxen. Tik op een box om nummer, naam, rij of paard aan te passen.
 class IndelingScherm extends StatefulWidget {
   const IndelingScherm({super.key});
   @override
@@ -13,48 +14,51 @@ class IndelingScherm extends StatefulWidget {
 }
 
 class _IndelingSchermState extends State<IndelingScherm> {
-  List<int>? _rijen; // aantal boxen per rij
   bool _bezig = false;
 
-  void _vulVanuit(List<Stal> stallen) {
-    if (_rijen != null) return;
-    final telling = <String, int>{};
-    for (final s in stallen) {
-      telling[s.rij] = (telling[s.rij] ?? 0) + 1;
+  Future<void> _boxErbij(String rij, List<Stal> stallen) async {
+    final nummer = stallen.isEmpty ? 1 : stallen.map((s) => s.nummer).reduce((a, b) => a > b ? a : b) + 1;
+    try {
+      await Db.nieuweStal(nummer, 0, 0, rij: rij);
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Toevoegen mislukt: $e', fout: true);
     }
-    final letters = telling.keys.toList()..sort();
-    _rijen = letters.isEmpty ? [6] : [for (final l in letters) telling[l]!];
   }
 
-  Future<void> _bewaar(List<Stal> stallen, List<Paard> paarden) async {
-    final rijen = _rijen!;
-    // Welke paarden raken hun stal kwijt?
-    final blijft = <String>{};
-    final perRij = <String, List<Stal>>{};
-    for (final s in stallen) {
-      perRij.putIfAbsent(s.rij, () => []).add(s);
-    }
-    for (var i = 0; i < rijen.length; i++) {
-      final lijst = perRij[String.fromCharCode(65 + i)] ?? [];
-      lijst.sort((a, b) => a.nummer.compareTo(b.nummer));
-      blijft.addAll(lijst.take(rijen[i]).map((s) => s.id));
-    }
-    final kwijt = paarden.where((p) => p.stalId != null && !blijft.contains(p.stalId)).map((p) => p.naam).toList();
-    if (kwijt.isNotEmpty) {
-      final ok = await bevestig(context, 'Boxen verdwijnen',
-          '${kwijt.join(', ')} ${kwijt.length == 1 ? 'staat' : 'staan'} in een box die verdwijnt en ${kwijt.length == 1 ? 'krijgt' : 'krijgen'} dan geen stal. Doorgaan?',
-          ja: 'Doorgaan');
-      if (!ok) return;
-    }
+  Future<void> _rijWeg(String rij, List<Stal> inRij, List<Paard> paarden) async {
+    final ids = {for (final s in inRij) s.id};
+    final namen = paarden.where((p) => ids.contains(p.stalId)).map((p) => p.naam).toList();
+    final ok = await bevestig(
+      context,
+      'Rij $rij verwijderen?',
+      '${inRij.length} ${inRij.length == 1 ? 'box verdwijnt' : 'boxen verdwijnen'}.${namen.isEmpty ? '' : ' ${namen.join(', ')} ${namen.length == 1 ? 'krijgt' : 'krijgen'} daarna geen stal.'}',
+      ja: 'Verwijderen',
+    );
+    if (!ok) return;
     setState(() => _bezig = true);
     try {
-      await Db.stalIndeling(rijen);
-      if (mounted) {
-        toonMelding(context, 'Stal ingedeeld: ${rijen.fold(0, (a, b) => a + b)} boxen');
-        Navigator.pop(context);
+      for (final s in inRij) {
+        await Db.verwijderStal(s.id);
       }
     } catch (e) {
-      if (mounted) toonMelding(context, 'Opslaan mislukt: $e', fout: true);
+      if (mounted) toonMelding(context, 'Verwijderen mislukt: $e', fout: true);
+    } finally {
+      if (mounted) setState(() => _bezig = false);
+    }
+  }
+
+  Future<void> _hernummer(List<String> rijen, Map<String, List<Stal>> perRij) async {
+    final ok = await bevestig(context, 'Doorlopend nummeren?',
+        'Alle boxen krijgen opnieuw een nummer: rij A eerst, dan B, enzovoort. Paarden blijven in hun box staan. Eigen nummers gaan verloren.',
+        ja: 'Hernummeren');
+    if (!ok) return;
+    setState(() => _bezig = true);
+    try {
+      // stal_indeling nummert alles doorlopend; ontbrekende rij-letters worden opgeschoven
+      await Db.stalIndeling([for (final r in rijen) perRij[r]!.length]);
+      if (mounted) toonMelding(context, 'Alle boxen zijn doorlopend genummerd');
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Hernummeren mislukt: $e', fout: true);
     } finally {
       if (mounted) setState(() => _bezig = false);
     }
@@ -63,7 +67,7 @@ class _IndelingSchermState extends State<IndelingScherm> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Stal indelen', style: kop(20)), backgroundColor: K.achtergrond),
+      appBar: AppBar(title: const Text('Stal indelen')),
       body: StreamBuilder<List<Stal>>(
         stream: Db.stallen(),
         builder: (context, stalSnap) => StreamBuilder<List<Paard>>(
@@ -72,92 +76,62 @@ class _IndelingSchermState extends State<IndelingScherm> {
             if (!stalSnap.hasData) return const Center(child: CircularProgressIndicator());
             final stallen = stalSnap.data!;
             final paarden = paardSnap.data ?? const <Paard>[];
-            _vulVanuit(stallen);
-            final rijen = _rijen!;
-            final bezetIds = {for (final p in paarden) if (p.stalId != null) p.stalId!};
+            final perStal = {for (final p in paarden) if (p.stalId != null) p.stalId!: p};
             final perRij = <String, List<Stal>>{};
             for (final s in stallen) {
               perRij.putIfAbsent(s.rij, () => []).add(s);
             }
+            for (final l in perRij.values) {
+              l.sort((a, b) => a.nummer.compareTo(b.nummer));
+            }
+            final rijen = perRij.keys.toList()..sort();
+            final volgendeRij = String.fromCharCode((rijen.isEmpty ? 64 : rijen.last.codeUnitAt(0)) + 1);
+            final aaneengesloten = [for (var i = 0; i < rijen.length; i++) rijen[i] == String.fromCharCode(65 + i)].every((x) => x);
+
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 40),
               children: [
-                Text('Vertel per rij hoeveel boxen er zijn. Het stalbord volgt de route die je door de stal loopt. Bestaande boxen houden hun paard.',
-                    style: tekst(14, color: K.grijs).copyWith(height: 1.45)),
-                const SizedBox(height: 16),
-                Kaart(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    for (var i = 0; i < rijen.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 10),
-                      Text('RIJ ${String.fromCharCode(65 + i)}', style: tekst(11, color: K.grijs, weight: FontWeight.w800).copyWith(letterSpacing: 0.5)),
-                      const SizedBox(height: 4),
-                      Wrap(spacing: 4, runSpacing: 4, children: [
-                        for (var k = 0; k < rijen[i]; k++)
-                          _Box(
-                            nummer: rijen.take(i).fold(0, (a, b) => a + b) + k + 1,
-                            vol: k < (perRij[String.fromCharCode(65 + i)] ?? const <Stal>[]).length &&
-                                bezetIds.contains(((perRij[String.fromCharCode(65 + i)]!)..sort((a, b) => a.nummer.compareTo(b.nummer)))[k].id),
-                          ),
-                      ]),
-                    ],
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      Container(width: 12, height: 12, decoration: BoxDecoration(color: const Color(0xFFCFE8D2), borderRadius: BorderRadius.circular(3))),
-                      const SizedBox(width: 6),
-                      Text('Met paard', style: tekst(12, color: K.grijs)),
-                      const SizedBox(width: 14),
-                      Container(width: 12, height: 12, decoration: BoxDecoration(color: const Color(0xFFE9ECE6), borderRadius: BorderRadius.circular(3))),
-                      const SizedBox(width: 6),
-                      Text('Vrij', style: tekst(12, color: K.grijs)),
-                    ]),
-                  ]),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text('Tik op een box om het nummer, de naam, de rij of het paard aan te passen. Het stalbord volgt deze volgorde.',
+                      style: tekst(14, color: K.grijs).copyWith(height: 1.45)),
                 ),
-                const SizedBox(height: 16),
-                Kaart(
-                  padding: EdgeInsets.zero,
-                  child: Column(children: [
-                    for (var i = 0; i < rijen.length; i++)
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                        decoration: BoxDecoration(border: i == 0 ? null : const Border(top: BorderSide(color: K.lijn))),
-                        child: Row(children: [
-                          Expanded(child: Text('Rij ${String.fromCharCode(65 + i)}', style: tekst(16, weight: FontWeight.w700))),
-                          IconButton.outlined(
-                            tooltip: 'Box minder',
-                            onPressed: rijen[i] > 1 ? () => setState(() => rijen[i]--) : null,
-                            icon: const Icon(Icons.remove),
-                          ),
-                          SizedBox(width: 36, child: Text('${rijen[i]}', textAlign: TextAlign.center, style: kop(20))),
-                          IconButton.outlined(
-                            tooltip: 'Box erbij',
-                            onPressed: rijen[i] < 40 ? () => setState(() => rijen[i]++) : null,
-                            icon: const Icon(Icons.add),
-                          ),
-                          IconButton(
-                            tooltip: 'Rij verwijderen',
-                            onPressed: rijen.length > 1 ? () => setState(() => rijen.removeAt(i)) : null,
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                        ]),
-                      ),
-                    InkWell(
-                      onTap: rijen.length < 26 ? () => setState(() => rijen.add(6)) : null,
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: const BoxDecoration(border: Border(top: BorderSide(color: K.lijn))),
-                        child: Text('+ Rij toevoegen', style: tekst(15, weight: FontWeight.w700, color: K.accentDonker)),
-                      ),
+                for (final r in rijen) ...[
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    const SizedBox(width: 4),
+                    Expanded(child: Text('Rij $r', style: kop(22))),
+                    Text('${perRij[r]!.length} ${perRij[r]!.length == 1 ? 'box' : 'boxen'}', style: tekst(13, color: K.grijs, weight: FontWeight.w600)),
+                    IconButton(
+                      tooltip: 'Rij $r verwijderen',
+                      onPressed: _bezig ? null : () => _rijWeg(r, perRij[r]!, paarden),
+                      icon: const Icon(Icons.delete_outline_rounded, color: K.grijs),
                     ),
                   ]),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final s in perRij[r]!)
+                      _BoxKnop(
+                        stal: s,
+                        paard: perStal[s.id],
+                        onTap: () => bewerkStal(context, s, stallen, paarden),
+                      ),
+                    _PlusKnop(onTap: () => _boxErbij(r, stallen)),
+                  ]),
+                ],
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  onPressed: _bezig || volgendeRij.codeUnitAt(0) > 90 ? null : () => _boxErbij(volgendeRij, stallen),
+                  icon: const Icon(Icons.add),
+                  label: Text('Rij $volgendeRij toevoegen'),
                 ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _bezig ? null : () => _bewaar(stallen, paarden),
-                  child: _bezig
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: K.wit))
-                      : Text('Opslaan · ${rijen.fold(0, (a, b) => a + b)} boxen'),
-                ),
+                const SizedBox(height: 8),
+                if (stallen.isNotEmpty && aaneengesloten)
+                  TextButton.icon(
+                    onPressed: _bezig ? null : () => _hernummer(rijen, perRij),
+                    icon: const Icon(Icons.format_list_numbered_rounded),
+                    label: const Text('Alle boxen doorlopend nummeren'),
+                  ),
               ],
             );
           },
@@ -167,17 +141,87 @@ class _IndelingSchermState extends State<IndelingScherm> {
   }
 }
 
-class _Box extends StatelessWidget {
-  final int nummer;
-  final bool vol;
-  const _Box({required this.nummer, required this.vol});
+class _BoxKnop extends StatelessWidget {
+  final Stal stal;
+  final Paard? paard;
+  final VoidCallback onTap;
+  const _BoxKnop({required this.stal, required this.paard, required this.onTap});
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: 34,
-        height: 34,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: vol ? const Color(0xFFCFE8D2) : const Color(0xFFE9ECE6), borderRadius: BorderRadius.circular(8)),
-        child: Text('$nummer', style: tekst(12, weight: FontWeight.w800, color: vol ? K.groen : const Color(0xFF8A948C))),
-      );
+  Widget build(BuildContext context) {
+    final naam = stal.naam?.trim();
+    return Semantics(
+      button: true,
+      label: '${stal.label}${paard == null ? ', vrij' : ', ${paard!.naam}'}',
+      excludeSemantics: true,
+      child: Material(
+        color: K.wit,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 104,
+            height: 120,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(
+                height: 66,
+                child: Stack(fit: StackFit.expand, children: [
+                  if (paard != null)
+                    PaardBeeld(paard!)
+                  else
+                    const ColoredBox(color: Color(0xFFEDE8DE), child: Icon(Icons.add_rounded, color: Color(0xFFA9A293))),
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0xE6FFFFFF), borderRadius: BorderRadius.circular(99)),
+                      child: Text('${stal.nummer}', style: tekst(12, weight: FontWeight.w800)),
+                    ),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(paard?.naam ?? 'Vrij', maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(13, weight: FontWeight.w700, color: paard == null ? K.grijs : K.tekst)),
+                  if (naam != null && naam.isNotEmpty)
+                    Text(naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(11, color: K.grijs)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlusKnop extends StatelessWidget {
+  final VoidCallback onTap;
+  const _PlusKnop({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Box toevoegen',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          width: 104,
+          height: 120,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFC9C2B3), width: 1.5)),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Icon(Icons.add_rounded, color: K.accent),
+            const SizedBox(height: 4),
+            Text('Box', style: tekst(13, weight: FontWeight.w700, color: K.accentDonker)),
+          ]),
+        ),
+      ),
+    );
+  }
 }

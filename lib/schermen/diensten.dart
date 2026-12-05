@@ -48,12 +48,11 @@ class _DienstenSchermState extends State<DienstenScherm> {
             padding: const EdgeInsets.only(bottom: 120),
             children: [
               Container(
-                padding: const EdgeInsets.fromLTRB(20, 48, 20, 20),
-                decoration: const BoxDecoration(color: K.groen, borderRadius: BorderRadius.vertical(bottom: Radius.circular(28))),
+                padding: const EdgeInsets.fromLTRB(14, 48, 14, 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Diensten', style: kop(26, color: K.wit)),
+                    Text('Diensten', style: kop(34)),
                     const SizedBox(height: 8),
                     ValueListenableBuilder<Instellingen?>(
                       valueListenable: Db.instellingen,
@@ -65,13 +64,13 @@ class _DienstenSchermState extends State<DienstenScherm> {
                           borderRadius: BorderRadius.circular(999),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(color: const Color(0x1AFFFFFF), borderRadius: BorderRadius.circular(999)),
+                            decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(999)),
                             child: Row(mainAxisSize: MainAxisSize.min, children: [
                               _syncBezig
-                                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: K.wit))
-                                  : const Icon(Icons.sync_rounded, size: 14, color: Color(0xFFD5E4D8)),
+                                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: K.accent))
+                                  : const Icon(Icons.sync_rounded, size: 14, color: K.accent),
                               const SizedBox(width: 6),
-                              Text('Google Agenda · $tijd', style: tekst(12, color: const Color(0xFFD5E4D8))),
+                              Text('Google Agenda · $tijd', style: tekst(12.5, color: K.tekst, weight: FontWeight.w600)),
                             ]),
                           ),
                         );
@@ -82,18 +81,18 @@ class _DienstenSchermState extends State<DienstenScherm> {
                       Expanded(
                         child: Text(
                           'Week ${_weeknummer(_maandag)} · ${DateFormat('d MMM', 'nl').format(week.first)} – ${DateFormat('d MMM', 'nl').format(week.last)}',
-                          style: tekst(14, color: K.wit, weight: FontWeight.w600),
+                          style: kop(18),
                         ),
                       ),
                       IconButton(
                         tooltip: 'Vorige week',
                         onPressed: () => setState(() => _dag = _dag.subtract(const Duration(days: 7))),
-                        icon: const Icon(Icons.chevron_left_rounded, color: K.wit),
+                        icon: const Icon(Icons.chevron_left_rounded, color: K.tekst),
                       ),
                       IconButton(
                         tooltip: 'Volgende week',
                         onPressed: () => setState(() => _dag = _dag.add(const Duration(days: 7))),
-                        icon: const Icon(Icons.chevron_right_rounded, color: K.wit),
+                        icon: const Icon(Icons.chevron_right_rounded, color: K.tekst),
                       ),
                     ]),
                     const SizedBox(height: 6),
@@ -117,11 +116,11 @@ class _DienstenSchermState extends State<DienstenScherm> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                padding: const EdgeInsets.fromLTRB(14, 18, 14, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(_hoofdletter(DateFormat('EEEE d MMMM', 'nl').format(_dag)), style: kop(17)),
+                    Text(_hoofdletter(DateFormat('EEEE d MMMM', 'nl').format(_dag)), style: kop(21)),
                     const SizedBox(height: 10),
                     if (vanDag.isEmpty)
                       Kaart(child: Text('Geen diensten op deze dag.', style: tekst(14, color: K.grijs))),
@@ -132,8 +131,8 @@ class _DienstenSchermState extends State<DienstenScherm> {
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                           decoration: BoxDecoration(
                             color: d.open ? K.oranjeZacht : K.wit,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: d.open ? const Color(0xFFF3C7A8) : K.lijn),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: d.open ? const Color(0xFFF3C7A8) : Colors.transparent),
                           ),
                           child: DienstRij(dienst: d),
                         ),
@@ -141,7 +140,7 @@ class _DienstenSchermState extends State<DienstenScherm> {
                     const SizedBox(height: 8),
                     Kaart(
                       child: Row(children: [
-                        Text('$mijnAantal', style: kop(30, color: K.accentDonker)),
+                        Text('$mijnAantal', style: kop(32, color: K.accentDonker)),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Text('Jouw diensten in ${DateFormat('MMMM', 'nl').format(nu)}',
@@ -181,7 +180,7 @@ class _DagKnop extends StatelessWidget {
   Widget build(BuildContext context) {
     final wd = DateFormat('EE', 'nl').format(dag);
     return Material(
-      color: gekozen ? K.accent : const Color(0x14FFFFFF),
+      color: gekozen ? K.groen : K.wit,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -189,10 +188,10 @@ class _DagKnop extends StatelessWidget {
         child: SizedBox(
           height: 62,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(_hoofdletter(wd.replaceAll('.', '')), style: tekst(11, color: gekozen ? K.wit : const Color(0xFFD5E4D8), weight: FontWeight.w600)),
-            Text('${dag.day}', style: kop(18, color: gekozen ? K.wit : const Color(0xFFD5E4D8))),
+            Text(_hoofdletter(wd.replaceAll('.', '')), style: tekst(11, color: gekozen ? K.wit : K.grijs, weight: FontWeight.w600)),
+            Text('${dag.day}', style: kop(18, color: gekozen ? K.wit : K.tekst)),
             const SizedBox(height: 2),
-            Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: heeftOpen ? const Color(0xFFFCD34D) : Colors.transparent)),
+            Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: heeftOpen ? const Color(0xFFE08A1E) : Colors.transparent)),
           ]),
         ),
       ),
