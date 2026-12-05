@@ -29,8 +29,9 @@ class Stal {
   final String id;
   final int nummer;
   final double x, y, breedte, diepte;
+  final bool vergrendeld;
 
-  Stal({required this.id, required this.nummer, required this.x, required this.y, required this.breedte, required this.diepte});
+  Stal({required this.id, required this.nummer, required this.x, required this.y, required this.breedte, required this.diepte, this.vergrendeld = false});
 
   factory Stal.fromMap(Map<String, dynamic> m) => Stal(
         id: m['id'],
@@ -39,16 +40,18 @@ class Stal {
         y: _d(m['y']),
         breedte: _d(m['breedte']),
         diepte: _d(m['diepte']),
+        vergrendeld: m['vergrendeld'] ?? false,
       );
 }
 
 class KaartElement {
   final String id;
-  final String soort; // weide, paddock, ruimte, gangpad, schuur, boom
+  final String soort; // weide, paddock, bak, ruimte, gangpad, schuur, ingang, parkeren
   final String? naam;
   final double x, y, breedte, diepte;
+  final bool vergrendeld;
 
-  KaartElement({required this.id, required this.soort, this.naam, required this.x, required this.y, required this.breedte, required this.diepte});
+  KaartElement({required this.id, required this.soort, this.naam, required this.x, required this.y, required this.breedte, required this.diepte, this.vergrendeld = false});
 
   factory KaartElement.fromMap(Map<String, dynamic> m) => KaartElement(
         id: m['id'],
@@ -58,6 +61,7 @@ class KaartElement {
         y: _d(m['y']),
         breedte: _d(m['breedte']),
         diepte: _d(m['diepte']),
+        vergrendeld: m['vergrendeld'] ?? false,
       );
 }
 

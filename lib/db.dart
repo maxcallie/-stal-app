@@ -212,7 +212,7 @@ class Db {
     await sb.from('kaart_elementen').delete().eq('id', id);
   }
 
-  /// Hele plattegrond leeg. Paarden blijven bestaan (zonder stal), tenzij [ookPaarden].
+  /// Hele plattegrond leeg, behalve verankerde onderdelen. Paarden blijven bestaan (zonder stal), tenzij [ookPaarden].
   static Future<void> kaartLeegmaken({bool ookPaarden = false}) async {
     const geen = '00000000-0000-0000-0000-000000000000';
     if (ookPaarden) {
@@ -221,8 +221,9 @@ class Db {
       if (fotos.isNotEmpty) await sb.storage.from('paardenfotos').remove(fotos);
       await sb.from('paarden').delete().neq('id', geen);
     }
-    await sb.from('stallen').delete().neq('id', geen);
-    await sb.from('kaart_elementen').delete().neq('id', geen);
+    // Verankerde onderdelen blijven staan
+    await sb.from('stallen').delete().eq('vergrendeld', false);
+    await sb.from('kaart_elementen').delete().eq('vergrendeld', false);
   }
 
   // ---------- Mededelingen ----------

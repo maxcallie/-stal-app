@@ -70,6 +70,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   final _tc = TransformationController();
   Size _beeld = Size.zero;
   bool _snappen = true;
+  bool _paneelDicht = false; // bewerkmenu ingeklapt
   final _ruw = <String, Offset>{}; // plek zonder snappen, tijdens het slepen
   Size? _ruwMaat; // maat zonder snappen, tijdens het vergroten
   double? _gidsX, _gidsY; // hulplijnen (kaartcoördinaten)
@@ -126,7 +127,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   }
 
   /// Het deel van het scherm dat niet onder de kop en het paneel valt.
-  Rect get _zichtbaar => Rect.fromLTRB(12, 110, _beeld.width - 12, math.max(_beeld.height - 340, 230));
+  Rect get _zichtbaar => Rect.fromLTRB(12, 110, _beeld.width - 12, math.max(_beeld.height - (_paneelDicht ? 190 : 340), 230));
 
   /// Camera zo zetten dat de hele kaart in beeld is.
   void _pasPassend() {
@@ -306,11 +307,19 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
                             alignment: Alignment.bottomCenter,
                             child: !_bewerken
                                 ? _infoPaneel(gekozen, gekozen == null ? null : perStal[gekozen.id], paarden)
-                                : (bewerkStal != null
-                                    ? _stalBewerken(bewerkStal, stallen, perStal[bewerkStal.id])
-                                    : bewerkElement != null
-                                        ? _elementBewerken(bewerkElement)
-                                        : _toevoegPaneel(stallen, elementen)),
+                                : _inklapbaar(
+                                    titel: bewerkStal != null
+                                        ? 'Stal ${bewerkStal.nummer}'
+                                        : bewerkElement != null
+                                            ? ((bewerkElement.naam?.isNotEmpty ?? false) ? bewerkElement.naam! : _soortVan(bewerkElement.soort).label)
+                                            : 'Toevoegen',
+                                    vast: bewerkStal?.vergrendeld ?? bewerkElement?.vergrendeld ?? false,
+                                    inhoud: bewerkStal != null
+                                        ? _stalBewerken(bewerkStal, stallen, perStal[bewerkStal.id])
+                                        : bewerkElement != null
+                                            ? _elementBewerken(bewerkElement)
+                                            : _toevoegPaneel(stallen, elementen),
+                                  ),
                           ),
                         ),
                       ),
@@ -874,6 +883,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     final items = <Widget>[];
     Rect? selectie;
     bool selIsStal = false;
+    bool selVast = false;
 
     const volgorde = ['parkeren', 'schuur', 'weide', 'bak', 'paddock', 'ruimte', 'gangpad', 'ingang', 'boom'];
     final gesorteerd = [...elementen]..sort((a, b) => volgorde.indexOf(a.soort).compareTo(volgorde.indexOf(b.soort)));
@@ -881,8 +891,12 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
       final p = _plek(e.id, e.x, e.y);
       final m = _grootte(e.id, e.breedte, e.diepte);
       final vak = (p + const Offset(_nul, _nul)) & m;
-      if (e.id == _bewerkId) selectie = vak;
-      items.add(_versleepbaar(e.id, vak, Offset(e.x, e.y), (n) => Db.werkElementBij(e.id, {'x': n.dx, 'y': n.dy}), _bovenaanzicht(e)));
+      if (e.id == _bewerkId) {
+        selectie = vak;
+        selVast = e.vergrendeld;
+      }
+      items.add(_versleepbaar(e.id, vak, Offset(e.x, e.y), (n) => Db.werkElementBij(e.id, {'x': n.dx, 'y': n.dy}), _bovenaanzicht(e),
+          vast: e.vergrendeld, schaal: schaal));
     }
     for (final st in stallen) {
       final p = _plek(st.id, st.x, st.y);
@@ -891,6 +905,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
       if (st.id == _bewerkId) {
         selectie = vak;
         selIsStal = true;
+        selVast = st.vergrendeld;
       }
       final paard = perStal[st.id];
       items.add(_versleepbaar(
@@ -911,6 +926,8 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
               Text(paard.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(9, color: const Color(0xFF5E4A2A), weight: FontWeight.w600)),
           ]),
         ),
+        vast: st.vergrendeld,
+        schaal: schaal,
       ));
     }
 
@@ -925,7 +942,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
           child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: K.wit, width: 3 / schaal), borderRadius: BorderRadius.circular(4))),
         ),
       ));
-      overlay.add(Positioned(
+      if (!selVast) overlay.add(Positioned(
         left: sel.right - greep / 2,
         top: sel.bottom - greep / 2,
         width: greep,
@@ -1010,7 +1027,26 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   }
 
   /// Een onderdeel in de bewerkstand: tikken kiest het, slepen verplaatst het.
-  Widget _versleepbaar(String id, Rect vak, Offset origineel, Future<void> Function(Offset) opslaan, Widget child) {
+  Widget _versleepbaar(String id, Rect vak, Offset origineel, Future<void> Function(Offset) opslaan, Widget child,
+      {bool vast = false, double schaal = 1}) {
+    final inhoud = vast
+        ? Stack(fit: StackFit.expand, children: [
+            child,
+            Positioned(
+              right: 2 / schaal,
+              top: 2 / schaal,
+              child: Container(
+                padding: EdgeInsets.all(3 / schaal),
+                decoration: const BoxDecoration(color: Color(0xCC14251A), shape: BoxShape.circle),
+                child: Icon(Icons.lock_rounded, size: 12 / schaal, color: K.wit),
+              ),
+            ),
+          ])
+        : child;
+    if (vast) {
+      // Verankerd: alleen kiezen; slepen beweegt de camera in plaats van het onderdeel
+      return Positioned.fromRect(rect: vak, child: GestureDetector(onTap: () => _kies(id), child: inhoud));
+    }
     return Positioned.fromRect(
       rect: vak,
       child: GestureDetector(
@@ -1047,7 +1083,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
             }
           }
         },
-        child: child,
+        child: inhoud,
       ),
     );
   }
@@ -1091,6 +1127,45 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
       default:
         return _elementVloer(e);
     }
+  }
+
+  /// Bewerkmenu met greep: tikken of omlaag vegen klapt het in tot één regel.
+  Widget _inklapbaar({required String titel, required bool vast, required Widget inhoud}) {
+    void zet(bool dicht) {
+      setState(() => _paneelDicht = dicht);
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Semantics(
+        button: true,
+        label: _paneelDicht ? 'Menu uitklappen' : 'Menu inklappen',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => zet(!_paneelDicht),
+          onVerticalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v > 150) zet(true);
+            if (v < -150) zet(false);
+          },
+          child: SizedBox(
+            height: 26,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0xFFB7C1B5), borderRadius: BorderRadius.circular(4))),
+              const SizedBox(width: 6),
+              Icon(_paneelDicht ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: K.grijs),
+            ]),
+          ),
+        ),
+      ),
+      if (_paneelDicht)
+        Row(children: [
+          if (vast) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(Icons.lock_rounded, size: 18, color: K.groen)),
+          Expanded(child: Text(titel, style: kop(18), overflow: TextOverflow.ellipsis)),
+          TextButton(onPressed: () => zet(false), child: const Text('Uitklappen')),
+        ])
+      else
+        inhoud,
+    ]);
   }
 
   // ---------------- Panelen: bekijken ----------------
@@ -1263,7 +1338,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
         IconButton(tooltip: 'Klaar', onPressed: () => setState(() => _bewerkId = null), icon: const Icon(Icons.close_rounded)),
       ]);
 
-  Widget _maatSliders(String id, double w, double d, bool isStal) {
+  Widget _maatSliders(String id, double w, double d, bool isStal, {bool vast = false}) {
     final m = _grootte(id, w, d);
     final min = isStal ? 30.0 : 20.0;
     final max = isStal ? 160.0 : 600.0;
@@ -1275,8 +1350,8 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
               min: min,
               max: max,
               activeColor: K.accentDonker,
-              onChanged: (v) => setState(() => zet(v)),
-              onChangeEnd: (_) => _bewaarMaat(id, isStal),
+              onChanged: vast ? null : (v) => setState(() => zet(v)),
+              onChangeEnd: vast ? null : (_) => _bewaarMaat(id, isStal),
             ),
           ),
           SizedBox(width: 34, child: Text('${waarde.round()}', textAlign: TextAlign.right, style: tekst(12, color: K.grijs))),
@@ -1287,19 +1362,60 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     ]);
   }
 
-  Widget _knoppen({required VoidCallback kwartslag, required VoidCallback kopie, required VoidCallback weg}) => Row(children: [
-        Expanded(
-            child: OutlinedButton.icon(onPressed: kwartslag, icon: const Icon(Icons.rotate_90_degrees_cw_outlined, size: 18), label: const Text('Draai'))),
-        const SizedBox(width: 6),
-        Expanded(child: OutlinedButton.icon(onPressed: kopie, icon: const Icon(Icons.copy_rounded, size: 18), label: const Text('Kopie'))),
-        const SizedBox(width: 6),
-        IconButton(
-          tooltip: 'Verwijderen',
-          style: IconButton.styleFrom(backgroundColor: const Color(0xFFFDEBDD), foregroundColor: K.oranje, fixedSize: const Size(48, 48)),
-          onPressed: weg,
-          icon: const Icon(Icons.delete_outline_rounded),
-        ),
+  Widget _knoppen({
+    required bool vast,
+    required VoidCallback wisselVast,
+    required VoidCallback kwartslag,
+    required VoidCallback kopie,
+    required VoidCallback weg,
+  }) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+              child: OutlinedButton.icon(
+                  onPressed: vast ? null : kwartslag, icon: const Icon(Icons.rotate_90_degrees_cw_outlined, size: 18), label: const Text('Draai'))),
+          const SizedBox(width: 6),
+          Expanded(child: OutlinedButton.icon(onPressed: kopie, icon: const Icon(Icons.copy_rounded, size: 18), label: const Text('Kopie'))),
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: vast ? 'Losmaken' : 'Verankeren',
+            isSelected: vast,
+            style: IconButton.styleFrom(
+              backgroundColor: vast ? K.groen : const Color(0xFFE6F2E3),
+              foregroundColor: vast ? K.wit : K.groen,
+              fixedSize: const Size(48, 48),
+            ),
+            onPressed: wisselVast,
+            icon: Icon(vast ? Icons.lock_rounded : Icons.lock_open_rounded),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: vast ? 'Verankerd: eerst losmaken om te verwijderen' : 'Verwijderen',
+            style: IconButton.styleFrom(backgroundColor: const Color(0xFFFDEBDD), foregroundColor: K.oranje, fixedSize: const Size(48, 48)),
+            onPressed: vast ? null : weg,
+            icon: const Icon(Icons.delete_outline_rounded),
+          ),
+        ]),
+        if (vast)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Verankerd: verslepen, maat, draaien en verwijderen staan uit. Tik op het slotje om los te maken.',
+                style: tekst(12, color: K.grijs)),
+          ),
       ]);
+
+  Future<void> _wisselVast(String id, bool isStal, bool nu) async {
+    try {
+      if (isStal) {
+        await Db.werkStalBij(id, {'vergrendeld': !nu});
+      } else {
+        await Db.werkElementBij(id, {'vergrendeld': !nu});
+      }
+      if (mounted) toonMelding(context, nu ? 'Losgemaakt' : 'Verankerd');
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Mislukt: $e', fout: true);
+    }
+  }
 
   Widget _elementBewerken(KaartElement e) {
     final soort = _soortVan(e.soort);
@@ -1324,8 +1440,10 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
         ),
       ],
       const SizedBox(height: 4),
-      _maatSliders(e.id, e.breedte, e.diepte, false),
+      _maatSliders(e.id, e.breedte, e.diepte, false, vast: e.vergrendeld),
       _knoppen(
+        vast: e.vergrendeld,
+        wisselVast: () => _wisselVast(e.id, false, e.vergrendeld),
         kwartslag: () async {
           setState(() => _maat[e.id] = Size(m.height, m.width));
           await _bewaarMaat(e.id, false);
@@ -1376,8 +1494,10 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
         SizedBox(width: 44, child: Text('${s.nummer}', textAlign: TextAlign.center, style: kop(20))),
         IconButton.outlined(tooltip: 'Hoger nummer', onPressed: () => zetNummer(s.nummer + 1), icon: const Icon(Icons.add)),
       ]),
-      _maatSliders(s.id, s.breedte, s.diepte, true),
+      _maatSliders(s.id, s.breedte, s.diepte, true, vast: s.vergrendeld),
       _knoppen(
+        vast: s.vergrendeld,
+        wisselVast: () => _wisselVast(s.id, true, s.vergrendeld),
         kwartslag: () async {
           setState(() => _maat[s.id] = Size(m.height, m.width));
           await _bewaarMaat(s.id, true);
@@ -1509,8 +1629,8 @@ class _LeegmaakVraagState extends State<_LeegmaakVraag> {
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(
           _ookPaarden
-              ? 'Alle stallen, weides, de rijbak en andere onderdelen worden verwijderd, en ook alle paarden met hun foto\'s. Dit kun je niet ongedaan maken.'
-              : 'Alle stallen, weides, de rijbak en andere onderdelen worden verwijderd. Paarden blijven bestaan, maar hebben daarna geen stal. Dit kun je niet ongedaan maken.',
+              ? 'Alle stallen, weides, de rijbak en andere onderdelen worden verwijderd, en ook alle paarden met hun foto\'s. Verankerde onderdelen blijven staan. Dit kun je niet ongedaan maken.'
+              : 'Alle stallen, weides, de rijbak en andere onderdelen worden verwijderd. Verankerde onderdelen blijven staan. Paarden blijven bestaan, maar hebben daarna geen stal. Dit kun je niet ongedaan maken.',
         ),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
