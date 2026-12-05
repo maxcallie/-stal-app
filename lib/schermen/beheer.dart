@@ -8,6 +8,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home.dart';
+import 'indeling.dart';
 import 'paard.dart';
 
 /// Alleen voor beheerders: verdeling, mededelingen, leden en instellingen.
@@ -423,6 +424,11 @@ class _PaardenBeheer extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
                   Expanded(child: Text('Paarden', style: kop(17))),
+                  IconButton(
+                    tooltip: 'Stal indelen',
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const IndelingScherm())),
+                    icon: const Icon(Icons.grid_view_rounded, color: K.groen),
+                  ),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(minimumSize: const Size(44, 40)),
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaardFormulier())),
@@ -430,6 +436,12 @@ class _PaardenBeheer extends StatelessWidget {
                     label: const Text('Nieuw paard'),
                   ),
                 ]),
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const IndelingScherm())),
+                  icon: const Icon(Icons.grid_view_rounded, size: 18),
+                  label: Text('Stal indelen · ${ss.data?.length ?? 0} boxen'),
+                ),
                 const SizedBox(height: 6),
                 if (paarden.isEmpty) Text('Nog geen paarden. Voeg het eerste paard toe.', style: tekst(14, color: K.grijs)),
                 for (final p in paarden)

@@ -23,8 +23,8 @@ class DemoData {
   static final instellingen = Instellingen(stalNaam: 'Stal De Hoeve', woordenBuiten: 'buiten', woordenBinnen: 'binnen', laatsteSync: DateTime.now());
 
   static final stallen = ValueNotifier<List<Stal>>([
-    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 1}', nummer: i + 1, x: 12 + i * 58.0, y: 12, breedte: 56, diepte: 70),
-    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 7}', nummer: i + 7, x: 12 + i * 58.0, y: 132, breedte: 56, diepte: 70),
+    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 1}', nummer: i + 1, x: 12 + i * 58.0, y: 12, breedte: 56, diepte: 70, rij: 'A'),
+    for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 7}', nummer: i + 7, x: 12 + i * 58.0, y: 132, breedte: 56, diepte: 70, rij: 'B'),
   ]);
 
   static final elementen = ValueNotifier<List<KaartElement>>([
@@ -40,17 +40,22 @@ class DemoData {
   ]);
 
   static final paarden = ValueNotifier<List<Paard>>([
-    _paard('demo-h1', 'Bella', 'KWPN', 12, 'demo-s1', 'Regendeken 100g', 'Staldeken 200g', '1 schep brok + supplement', '1 schep brok, 3 kg hooi'),
-    _paard('demo-h2', 'Duke', 'Fries', 9, 'demo-s2', 'Regendeken 0g', '', '1 schep brok, 2 kg hooi', '1 schep brok, 3 kg hooi'),
-    _paard('demo-h3', 'Luna', 'Welsh pony', 15, 'demo-s3', '', 'Staldeken 100g', '½ schep brok', '½ schep brok, mash'),
-    _paard('demo-h4', 'Storm', 'Haflinger', 7, 'demo-s5', 'Regendeken 50g', '', '2 kg hooi', '1 schep brok, 2 kg hooi'),
-    _paard('demo-h5', 'Joep', 'Shetlander', 21, 'demo-s7', '', '', 'Alleen hooi', 'Alleen hooi'),
-    _paard('demo-h6', 'Nova', 'KWPN', 6, 'demo-s8', 'Regendeken 200g', 'Staldeken 300g', '1,5 schep brok', '1,5 schep brok, 4 kg hooi'),
-    _paard('demo-h7', 'Max', 'Tinker', 14, 'demo-s10', 'Regendeken 0g', '', '1 schep brok', '1 schep brok'),
-    _paard('demo-h8', 'Fleur', 'NRPS', 10, null, 'Regendeken 100g', 'Staldeken 100g', '1 schep brok, lijnzaad', '1 schep brok, 3 kg hooi'),
+    _paard('demo-h1', 'Bella', 'KWPN', 12, 'demo-s1', 'Regendeken 100g', 'Staldeken 200g', '1 schep brok + supplement', '1 schep brok, 3 kg hooi', 'bruin', true, 'Vliegenmasker op bij buitenzetten'),
+    _paard('demo-h2', 'Duke', 'Fries', 9, 'demo-s2', 'Regendeken 0g', '', '1 schep brok, 2 kg hooi', '1 schep brok, 3 kg hooi', 'zwart', false, null),
+    _paard('demo-h3', 'Luna', 'Welsh pony', 15, 'demo-s3', '', 'Staldeken 100g', '½ schep brok', '½ schep brok, mash', 'schimmel', false, null),
+    _paard('demo-h4', 'Storm', 'Haflinger', 7, 'demo-s5', 'Regendeken 50g', '', '2 kg hooi', '1 schep brok, 2 kg hooi', 'vos', true, null),
+    _paard('demo-h5', 'Joep', 'Shetlander', 21, 'demo-s7', '', '', 'Alleen hooi', 'Alleen hooi', 'palomino', false, 'Medicijn door het ochtendvoer'),
+    _paard('demo-h6', 'Nova', 'KWPN', 6, 'demo-s8', 'Regendeken 200g', 'Staldeken 300g', '1,5 schep brok', '1,5 schep brok, 4 kg hooi', 'donkerbruin', true, null),
+    _paard('demo-h7', 'Max', 'Tinker', 14, 'demo-s10', 'Regendeken 0g', '', '1 schep brok', '1 schep brok', 'bont', false, null),
+    _paard('demo-h8', 'Fleur', 'NRPS', 10, null, 'Regendeken 100g', 'Staldeken 100g', '1 schep brok, lijnzaad', '1 schep brok, 3 kg hooi', 'appaloosa', true, null),
   ]);
 
-  static Paard _paard(String id, String naam, String ras, int leeftijd, String? stal, String dekO, String dekM, String voerO, String voerA) => Paard(
+  static Paard _paard(String id, String naam, String ras, int leeftijd, String? stal, String dekO, String dekM, String voerO, String voerA,
+          String vacht, bool bles, String? bijz) =>
+      Paard(
+        vacht: vacht,
+        bles: bles,
+        bijzonderheden: bijz,
         id: id,
         naam: naam,
         ras: ras,
@@ -120,10 +125,16 @@ class DemoData {
         'eigenaar_id': p.eigenaarId,
         'bijgewerkt_door': p.bijgewerktDoor,
         'bijgewerkt_op': p.bijgewerktOp?.toUtc().toIso8601String(),
+        'vacht': p.vacht,
+        'bles': p.bles,
+        'bijzonderheden': p.bijzonderheden,
       };
 
   static Map<String, dynamic> stalMap(Stal s) =>
-      {'id': s.id, 'nummer': s.nummer, 'x': s.x, 'y': s.y, 'breedte': s.breedte, 'diepte': s.diepte, 'vergrendeld': s.vergrendeld};
+      {'id': s.id, 'nummer': s.nummer, 'x': s.x, 'y': s.y, 'breedte': s.breedte, 'diepte': s.diepte, 'vergrendeld': s.vergrendeld, 'rij': s.rij};
+
+  /// Vinkjes van de ronde: "moment|paard-id"
+  static final vinkjes = ValueNotifier<Set<String>>({'ochtend|demo-h2', 'ochtend|demo-h3'});
 
   static Map<String, dynamic> elementMap(KaartElement e) => {
         'id': e.id,

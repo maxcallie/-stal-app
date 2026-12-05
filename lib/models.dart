@@ -30,8 +30,9 @@ class Stal {
   final int nummer;
   final double x, y, breedte, diepte;
   final bool vergrendeld;
+  final String rij;
 
-  Stal({required this.id, required this.nummer, required this.x, required this.y, required this.breedte, required this.diepte, this.vergrendeld = false});
+  Stal({required this.id, required this.nummer, required this.x, required this.y, required this.breedte, required this.diepte, this.vergrendeld = false, this.rij = 'A'});
 
   factory Stal.fromMap(Map<String, dynamic> m) => Stal(
         id: m['id'],
@@ -41,6 +42,7 @@ class Stal {
         breedte: _d(m['breedte']),
         diepte: _d(m['diepte']),
         vergrendeld: m['vergrendeld'] ?? false,
+        rij: m['rij'] ?? 'A',
       );
 }
 
@@ -79,6 +81,9 @@ class Paard {
   final String? eigenaarId;
   final String? bijgewerktDoor;
   final DateTime? bijgewerktOp;
+  final String vacht;
+  final bool bles;
+  final String? bijzonderheden;
 
   Paard({
     required this.id,
@@ -94,6 +99,9 @@ class Paard {
     this.eigenaarId,
     this.bijgewerktDoor,
     this.bijgewerktOp,
+    this.vacht = 'bruin',
+    this.bles = false,
+    this.bijzonderheden,
   });
 
   factory Paard.fromMap(Map<String, dynamic> m) => Paard(
@@ -110,6 +118,9 @@ class Paard {
         eigenaarId: m['eigenaar_id'],
         bijgewerktDoor: m['bijgewerkt_door'],
         bijgewerktOp: m['bijgewerkt_op'] == null ? null : DateTime.parse(m['bijgewerkt_op']).toLocal(),
+        vacht: m['vacht'] ?? 'bruin',
+        bles: m['bles'] ?? false,
+        bijzonderheden: m['bijzonderheden'],
       );
 
   String get initiaal => naam.isEmpty ? '?' : naam.characters.first.toUpperCase();
@@ -205,4 +216,50 @@ Color tintVoor(String naam) {
     h = (h * 31 + c) & 0x7fffffff;
   }
   return tinten[h % tinten.length];
+}
+
+/// Vachtkleuren voor de tekening als er geen foto is: (naam, vacht, manen, achtergrond).
+const vachtKleuren = <String, (String, Color, Color, Color)>{
+  'bruin': ('Bruin', Color(0xFF6B3F24), Color(0xFF3A2216), Color(0xFFE9D9C6)),
+  'donkerbruin': ('Donkerbruin', Color(0xFF4A2C1A), Color(0xFF24150C), Color(0xFFE6D6CC)),
+  'zwart': ('Zwart', Color(0xFF2A211D), Color(0xFF151110), Color(0xFFDCDAD6)),
+  'vos': ('Vos', Color(0xFFA5582B), Color(0xFF6E3415), Color(0xFFF0D9C6)),
+  'schimmel': ('Schimmel', Color(0xFFCFC9C2), Color(0xFF9C958E), Color(0xFFE3E1EA)),
+  'palomino': ('Palomino', Color(0xFFD9B26F), Color(0xFFF1E6CC), Color(0xFFEFE5CF)),
+  'bont': ('Bont', Color(0xFFF1ECE4), Color(0xFF3A2216), Color(0xFFE4E8DC)),
+  'appaloosa': ('Appaloosa', Color(0xFFEDE7DE), Color(0xFF5A4636), Color(0xFFE6E2D8)),
+};
+
+/// Soort deken, afgeleid uit de vrije tekst ("Regendeken 100g" → licht).
+enum DekenSoort { geen, regen, licht, warm }
+
+DekenSoort dekenSoort(String? tekst) {
+  final t = (tekst ?? '').trim().toLowerCase();
+  if (t.isEmpty || t == 'geen' || t == '-' || t == 'nee' || t.startsWith('geen ')) return DekenSoort.geen;
+  final gram = RegExp(r'(\d+)\s*g').firstMatch(t);
+  if (gram != null) {
+    final g = int.parse(gram.group(1)!);
+    if (g <= 50) return DekenSoort.regen;
+    if (g <= 150) return DekenSoort.licht;
+    return DekenSoort.warm;
+  }
+  if (t.contains('regen') || t.contains('vlieg')) return DekenSoort.regen;
+  if (t.contains('warm') || t.contains('winter') || t.contains('dik')) return DekenSoort.warm;
+  return DekenSoort.licht;
+}
+
+/// (kleur van het dekentje, tekstkleur) per soort.
+const dekenKleuren = <DekenSoort, (Color, Color)>{
+  DekenSoort.geen: (Color(0xFFD9D6CE), Color(0xFF6A706A)),
+  DekenSoort.regen: (Color(0xFF4FA3B0), Color(0xFF1D6873)),
+  DekenSoort.licht: (Color(0xFF5B86D6), Color(0xFF2A55A8)),
+  DekenSoort.warm: (Color(0xFF8A6BD1), Color(0xFF563AA0)),
+};
+
+/// "Regendeken 100g" → "Regen 100g"
+String kortDeken(String? tekst) {
+  if (dekenSoort(tekst) == DekenSoort.geen) return 'Geen deken';
+  final k = tekst!.replaceAll(RegExp(r'deken', caseSensitive: false), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (k.isEmpty) return tekst.trim();
+  return k[0].toUpperCase() + k.substring(1);
 }

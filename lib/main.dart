@@ -14,7 +14,7 @@ import 'models.dart';
 import 'schermen/beheer.dart';
 import 'schermen/diensten.dart';
 import 'schermen/home.dart';
-import 'schermen/plattegrond.dart';
+import 'schermen/stalbord.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -207,7 +207,7 @@ class _LoginSchermState extends State<LoginScherm> {
                     const SizedBox(height: 24),
                     Text('Welkom bij de stal-app', style: kop(32, color: K.wit)),
                     const SizedBox(height: 10),
-                    Text('Paarden, plattegrond en de binnen- en buitenzetdiensten van de stal, op één plek.', style: tekst(16, color: licht)),
+                    Text('Het stalbord, de paarden en de binnen- en buitenzetdiensten van de stal, op één plek.', style: tekst(16, color: licht)),
                     const SizedBox(height: 28),
                     if (_nieuw) ...[
                       TextField(controller: _naam, style: const TextStyle(color: K.wit), decoration: veld('Je naam'), autofillHints: const [AutofillHints.name]),
@@ -328,13 +328,13 @@ class _ShellState extends State<Shell> {
     final admin = Db.profiel.value?.isAdmin ?? false;
     final paginas = <Widget>[
       HomeScherm(naarTab: ga),
-      const PlattegrondScherm(),
+      const StalbordScherm(),
       const DienstenScherm(),
       if (admin) const BeheerScherm(),
     ];
     final iconen = <(IconData, String)>[
       (Icons.home_rounded, 'Home'),
-      (Icons.map_outlined, 'Plattegrond'),
+      (Icons.grid_view_rounded, 'Stalbord'),
       (Icons.calendar_month_rounded, 'Diensten'),
       if (admin) (Icons.bar_chart_rounded, 'Beheer'),
     ];

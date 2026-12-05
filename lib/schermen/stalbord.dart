@@ -1,0 +1,535 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+
+import '../db.dart';
+import '../demo.dart';
+import '../models.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'paard.dart';
+
+/// Kleuren van het stalbord: warm en rustig.
+class _SB {
+  static const achtergrond = Color(0xFFEFEBE2);
+  static const tekst = Color(0xFF1E2420);
+  static const grijs = Color(0xFF5A615B);
+  static const lijn = Color(0xFFDCD6C9);
+  static const groen = Color(0xFF3E7B4C);
+  static const letOpAchter = Color(0xFFFBEBD6);
+  static const letOpTekst = Color(0xFF8A4B0B);
+}
+
+TextStyle _titel(double size, {Color color = _SB.tekst}) => GoogleFonts.fraunces(fontSize: size, fontWeight: FontWeight.w700, color: color, height: 1.05);
+
+/// Het stalbord: alle paarden als fototegels, in de volgorde van de stal,
+/// met wat ze nu nodig hebben (deken en voer) en een vinkje voor de ronde.
+class StalbordScherm extends StatefulWidget {
+  const StalbordScherm({super.key});
+  @override
+  State<StalbordScherm> createState() => _StalbordSchermState();
+}
+
+enum _Filter { alles, deken, letOp, teDoen }
+
+class _StalbordSchermState extends State<StalbordScherm> {
+  late bool _middag = isDemo && Uri.base.queryParameters['tijd'] != null
+      ? Uri.base.queryParameters['tijd'] == 'middag'
+      : DateTime.now().hour >= 12;
+  _Filter _filter = _Filter.alles;
+
+  String get _moment => _middag ? 'middag' : 'ochtend';
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: _SB.achtergrond,
+      child: StreamBuilder<List<Stal>>(
+        stream: Db.stallen(),
+        builder: (context, stalSnap) => StreamBuilder<List<Paard>>(
+          stream: Db.paarden(),
+          builder: (context, paardSnap) => StreamBuilder<Set<String>>(
+            stream: Db.vinkjes(),
+            builder: (context, vinkSnap) {
+              final stallen = stalSnap.data ?? const <Stal>[];
+              final paarden = paardSnap.data ?? const <Paard>[];
+              final vinkjes = vinkSnap.data ?? const <String>{};
+              return _inhoud(stallen, paarden, vinkjes);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool _klaar(Set<String> vinkjes, Paard p) => vinkjes.contains('$_moment|${p.id}');
+  String? _deken(Paard p) => _middag ? p.dekenMiddag : p.dekenOchtend;
+  String _voer(Paard p) => _middag ? p.voerAvond : p.voerOchtend;
+
+  bool _past(Paard p, Set<String> vinkjes) {
+    switch (_filter) {
+      case _Filter.alles:
+        return true;
+      case _Filter.deken:
+        return dekenSoort(_deken(p)) != DekenSoort.geen;
+      case _Filter.letOp:
+        return (p.bijzonderheden ?? '').trim().isNotEmpty;
+      case _Filter.teDoen:
+        return !_klaar(vinkjes, p);
+    }
+  }
+
+  Widget _inhoud(List<Stal> stallen, List<Paard> paarden, Set<String> vinkjes) {
+    final admin = Db.profiel.value?.isAdmin ?? false;
+    final perStal = {for (final p in paarden) if (p.stalId != null) p.stalId!: p};
+    final stalIds = {for (final s in stallen) s.id};
+    final zonderStal = paarden.where((p) => p.stalId == null || !stalIds.contains(p.stalId)).toList();
+    final metStal = paarden.where((p) => p.stalId != null && stalIds.contains(p.stalId)).toList();
+    final klaar = metStal.where((p) => _klaar(vinkjes, p)).length;
+    final totaal = metStal.length;
+
+    // Rijen: A, B, C… met hun stallen in volgorde
+    final rijen = <String, List<Stal>>{};
+    for (final s in stallen) {
+      rijen.putIfAbsent(s.rij, () => []).add(s);
+    }
+    final rijSleutels = rijen.keys.toList()..sort();
+
+    final filterAantal = {
+      _Filter.alles: metStal.length,
+      _Filter.deken: metStal.where((p) => dekenSoort(_deken(p)) != DekenSoort.geen).length,
+      _Filter.letOp: metStal.where((p) => (p.bijzonderheden ?? '').trim().isNotEmpty).length,
+      _Filter.teDoen: metStal.where((p) => !_klaar(vinkjes, p)).length,
+    };
+
+    final secties = <Widget>[];
+    for (final r in rijSleutels) {
+      final lijst = rijen[r]!;
+      final tegels = <Widget>[];
+      for (final s in lijst) {
+        final p = perStal[s.id];
+        if (p == null) {
+          if (_filter == _Filter.alles) tegels.add(_VrijeTegel(stal: s, admin: admin, onTap: admin ? () => _toewijzen(s, paarden, stallen) : null));
+          continue;
+        }
+        if (!_past(p, vinkjes)) continue;
+        tegels.add(_Tegel(
+          paard: p,
+          stal: s,
+          deken: _deken(p),
+          voer: _voer(p),
+          klaar: _klaar(vinkjes, p),
+          middag: _middag,
+          onVink: () => _vink(p, !_klaar(vinkjes, p)),
+        ));
+      }
+      if (tegels.isEmpty) continue;
+      final van = lijst.first.nummer, tot = lijst.last.nummer;
+      secties.add(Padding(
+        padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
+        child: Text(rijSleutels.length == 1 ? 'Stal $van tot $tot' : 'Rij $r · stal $van tot $tot', style: _titel(20)),
+      ));
+      secties.add(_Raster(children: tegels));
+    }
+    if (zonderStal.isNotEmpty && (_filter == _Filter.alles)) {
+      secties.add(Padding(
+        padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
+        child: Text('Nog zonder stal', style: _titel(20)),
+      ));
+      secties.add(_Raster(children: [
+        for (final p in zonderStal)
+          _Tegel(paard: p, stal: null, deken: _deken(p), voer: _voer(p), klaar: false, middag: _middag, onVink: null),
+      ]));
+    }
+    if (paarden.isEmpty && stalSnapLeeg(stallen)) {
+      secties.add(_LegeStal(admin: admin));
+    } else if (secties.isEmpty) {
+      secties.add(Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40),
+        child: Text(_filter == _Filter.teDoen ? 'Alles is klaar. Goed gedaan!' : 'Geen paarden voor dit filter.',
+            textAlign: TextAlign.center, style: tekst(15, color: _SB.grijs)),
+      ));
+    }
+
+    final datum = DateFormat('EEEE d MMMM', 'nl').format(DateTime.now());
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 48, 14, 120),
+      children: [
+        Row(children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(99)),
+            child: Text(datum[0].toUpperCase() + datum.substring(1), style: tekst(13, weight: FontWeight.w700, color: _SB.tekst)),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        Text(Db.instellingen.value?.stalNaam ?? 'Stalbord', style: _titel(36)),
+        const SizedBox(height: 6),
+        Text(
+          totaal == 0
+              ? 'Nog geen paarden in een stal'
+              : '${_middag ? 'Middag' : 'Ochtend'} · $klaar van $totaal ${_middag ? 'binnen' : 'buiten'}',
+          style: tekst(15, color: _SB.grijs, weight: FontWeight.w500),
+        ),
+        const SizedBox(height: 10),
+        Semantics(
+          label: '$klaar van $totaal klaar',
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: totaal == 0 ? 0 : klaar / totaal),
+              duration: const Duration(milliseconds: 400),
+              curve: Curves.easeOutCubic,
+              builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 10, backgroundColor: _SB.lijn, color: _SB.groen),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _Schakelaar(middag: _middag, onWissel: (m) => setState(() => _middag = m)),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final (f, label) in [
+                (_Filter.alles, 'Alles'),
+                (_Filter.teDoen, 'Nog te doen'),
+                (_Filter.deken, 'Deken nodig'),
+                (_Filter.letOp, 'Let op'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: _Chip(
+                    label: '$label ${filterAantal[f]}',
+                    aan: _filter == f,
+                    onTap: () => setState(() => _filter = f),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        ...secties,
+      ],
+    );
+  }
+
+  bool stalSnapLeeg(List<Stal> stallen) => stallen.isEmpty;
+
+  Future<void> _vink(Paard p, bool aan) async {
+    try {
+      await Db.zetVinkje(p.id, _moment, aan);
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Afvinken mislukt: $e', fout: true);
+    }
+  }
+
+  /// Kies welk paard in een vrije stal komt. Paarden zonder stal staan bovenaan.
+  Future<void> _toewijzen(Stal stal, List<Paard> paarden, List<Stal> stallen) async {
+    final nummers = {for (final s in stallen) s.id: s.nummer};
+    final lijst = [...paarden]..sort((a, b) {
+        final aVrij = a.stalId == null || nummers[a.stalId] == null;
+        final bVrij = b.stalId == null || nummers[b.stalId] == null;
+        if (aVrij != bVrij) return aVrij ? -1 : 1;
+        return a.naam.compareTo(b.naam);
+      });
+    final keuze = await showModalBottomSheet<Paard>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.75),
+        child: SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Welk paard komt in stal ${stal.nummer}?', style: _titel(20))),
+              ListTile(
+                leading: const CircleAvatar(backgroundColor: Color(0xFFE6F2E3), child: Icon(Icons.add, color: _SB.groen)),
+                title: Text('Nieuw paard toevoegen', style: tekst(15, weight: FontWeight.w600)),
+                onTap: () {
+                  Navigator.pop(c);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => PaardFormulier(stalId: stal.id)));
+                },
+              ),
+              for (final p in lijst)
+                ListTile(
+                  leading: PaardAvatar(p, grootte: 44),
+                  title: Text(p.naam, style: tekst(15, weight: FontWeight.w600)),
+                  subtitle: Text(
+                    (p.stalId == null || nummers[p.stalId] == null) ? 'Nog geen stal' : 'Staat nu in stal ${nummers[p.stalId]} en verhuist hierheen',
+                    style: tekst(13, color: _SB.grijs),
+                  ),
+                  onTap: () => Navigator.pop(c, p),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (keuze == null) return;
+    try {
+      await Db.zetPaardInStal(keuze.id, stal.id);
+      if (mounted) toonMelding(context, '${keuze.naam} staat nu in stal ${stal.nummer}');
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Koppelen mislukt: $e', fout: true);
+    }
+  }
+}
+
+/// Twee kolommen tegels.
+class _Raster extends StatelessWidget {
+  final List<Widget> children;
+  const _Raster({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final kolommen = c.maxWidth > 700 ? 4 : (c.maxWidth > 500 ? 3 : 2);
+      const ruimte = 10.0;
+      final breedte = (c.maxWidth - ruimte * (kolommen - 1)) / kolommen;
+      return Wrap(
+        spacing: ruimte,
+        runSpacing: ruimte,
+        children: [for (final t in children) SizedBox(width: breedte, child: t)],
+      );
+    });
+  }
+}
+
+class _Tegel extends StatelessWidget {
+  final Paard paard;
+  final Stal? stal;
+  final String? deken;
+  final String voer;
+  final bool klaar, middag;
+  final VoidCallback? onVink;
+  const _Tegel({required this.paard, required this.stal, required this.deken, required this.voer, required this.klaar, required this.middag, required this.onVink});
+
+  @override
+  Widget build(BuildContext context) {
+    final soort = dekenSoort(deken);
+    final letOp = (paard.bijzonderheden ?? '').trim();
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 250),
+      opacity: klaar ? 0.55 : 1,
+      child: Material(
+        color: K.wit,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        elevation: 0,
+        child: InkWell(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaardScherm(paardId: paard.id))),
+          child: Semantics(
+            button: true,
+            label: '${paard.naam}${stal == null ? '' : ', stal ${stal!.nummer}'}',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              AspectRatio(
+                aspectRatio: 1.05,
+                child: Stack(fit: StackFit.expand, children: [
+                  PaardBeeld(paard),
+                  if (stal != null)
+                    Positioned(
+                      left: 10,
+                      top: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(color: const Color(0xE6FFFFFF), borderRadius: BorderRadius.circular(99)),
+                        child: Text('Stal ${stal!.nummer}', style: tekst(12, weight: FontWeight.w800, color: _SB.tekst)),
+                      ),
+                    ),
+                  if (onVink != null)
+                    Positioned(
+                      right: 8,
+                      top: 8,
+                      child: Semantics(
+                        button: true,
+                        label: klaar ? '${paard.naam} is klaar, terugzetten' : '${paard.naam} afvinken',
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          onTap: onVink,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: klaar ? _SB.groen : K.wit,
+                              shape: BoxShape.circle,
+                              boxShadow: const [BoxShadow(color: Color(0x29172318), blurRadius: 8, offset: Offset(0, 2))],
+                            ),
+                            child: Icon(Icons.check_rounded, color: klaar ? K.wit : const Color(0xFF9AA19A), size: 24),
+                          ),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(paard.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: _titel(20)),
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    DekenIcoon(soort, breedte: 26),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(kortDeken(deken),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(13, weight: FontWeight.w800, color: dekenKleuren[soort]!.$2)),
+                    ),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(voer, maxLines: 2, overflow: TextOverflow.ellipsis, style: tekst(12, color: _SB.grijs).copyWith(height: 1.35)),
+                  if (letOp.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(color: _SB.letOpAchter, borderRadius: BorderRadius.circular(6)),
+                      child: Text(letOp, maxLines: 2, overflow: TextOverflow.ellipsis, style: tekst(11.5, weight: FontWeight.w700, color: _SB.letOpTekst)),
+                    ),
+                  ],
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VrijeTegel extends StatelessWidget {
+  final Stal stal;
+  final bool admin;
+  final VoidCallback? onTap;
+  const _VrijeTegel({required this.stal, required this.admin, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: onTap != null,
+      label: 'Stal ${stal.nummer}, vrij',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          height: 92,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFFC9C2B3), width: 1.5),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(children: [
+            Expanded(
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Stal ${stal.nummer}', style: tekst(15, weight: FontWeight.w800, color: _SB.tekst)),
+                Text(admin ? 'Vrij · paard plaatsen' : 'Vrij', style: tekst(12.5, color: _SB.grijs)),
+              ]),
+            ),
+            if (admin) const Icon(Icons.add_circle_outline_rounded, color: _SB.groen),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _Schakelaar extends StatelessWidget {
+  final bool middag;
+  final ValueChanged<bool> onWissel;
+  const _Schakelaar({required this.middag, required this.onWissel});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget knop(bool m, String label, IconData icoon) {
+      final aan = middag == m;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: aan,
+          child: GestureDetector(
+            onTap: () => onWissel(m),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              height: 42,
+              decoration: BoxDecoration(
+                color: aan ? K.wit : Colors.transparent,
+                borderRadius: BorderRadius.circular(11),
+                boxShadow: aan ? const [BoxShadow(color: Color(0x22172318), blurRadius: 4, offset: Offset(0, 1))] : null,
+              ),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(icoon, size: 17, color: aan ? _SB.tekst : _SB.grijs),
+                const SizedBox(width: 6),
+                Text(label, style: tekst(14, weight: FontWeight.w700, color: aan ? _SB.tekst : _SB.grijs)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: const Color(0xFFE2DCCF), borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [
+        knop(false, 'Ochtend · naar buiten', Icons.wb_sunny_outlined),
+        const SizedBox(width: 4),
+        knop(true, 'Middag · naar binnen', Icons.nightlight_outlined),
+      ]),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  final String label;
+  final bool aan;
+  final VoidCallback onTap;
+  const _Chip({required this.label, required this.aan, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: aan,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: aan ? _SB.tekst : K.wit,
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: aan ? _SB.tekst : _SB.lijn),
+          ),
+          child: Text(label, style: tekst(13, weight: FontWeight.w700, color: aan ? K.wit : _SB.tekst)),
+        ),
+      ),
+    );
+  }
+}
+
+class _LegeStal extends StatelessWidget {
+  final bool admin;
+  const _LegeStal({required this.admin});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 24),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(22)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Je stal is nog leeg', style: _titel(22)),
+        const SizedBox(height: 6),
+        Text(
+          admin
+              ? 'Deel eerst je stal in (Beheer › Stal indelen) en voeg daarna de paarden toe.'
+              : 'Een beheerder zet binnenkort de stallen en paarden klaar.',
+          style: tekst(14, color: _SB.grijs),
+        ),
+      ]),
+    );
+  }
+}

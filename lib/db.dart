@@ -63,7 +63,7 @@ class Db {
       .from('stallen')
       .stream(primaryKey: ['id'])
       .order('nummer', ascending: true)
-      .map((rijen) => rijen.map(Stal.fromMap).toList()));
+      .map((rijen) => rijen.map(Stal.fromMap).toList()..sort((a, b) => a.nummer.compareTo(b.nummer))));
 
   static final _diensten = Live<List<Dienst>>(() => isDemo ? DemoData.volg(DemoData.diensten) : sb
       .from('diensten')
@@ -102,6 +102,61 @@ class Db {
         return m;
       }));
 
+  /// Vinkjes van vandaag, als "moment|paard-id" (bijv. "ochtend|abc…")
+  static String get vandaag {
+    final n = DateTime.now();
+    return '${n.year.toString().padLeft(4, '0')}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
+  }
+
+  static final _vinkjes = Live<Set<String>>(() => isDemo
+      ? DemoData.volg(DemoData.vinkjes)
+      : sb
+          .from('ronde_vinkjes')
+          .stream(primaryKey: ['datum', 'moment', 'paard_id'])
+          .eq('datum', vandaag)
+          .map((rijen) => {for (final r in rijen) '${r['moment']}|${r['paard_id']}'}));
+
+  static Stream<Set<String>> vinkjes() => _vinkjes.stream;
+
+  static Future<void> zetVinkje(String paardId, String moment, bool aan) async {
+    if (isDemo) {
+      final v = {...DemoData.vinkjes.value};
+      aan ? v.add('$moment|$paardId') : v.remove('$moment|$paardId');
+      DemoData.vinkjes.value = v;
+      return;
+    }
+    if (aan) {
+      await sb.from('ronde_vinkjes').upsert({'datum': vandaag, 'moment': moment, 'paard_id': paardId});
+    } else {
+      await sb.from('ronde_vinkjes').delete().eq('datum', vandaag).eq('moment', moment).eq('paard_id', paardId);
+    }
+  }
+
+  /// Stal indelen: per rij het aantal boxen (rij A, B, C…). Hernummert alle stallen.
+  static Future<void> stalIndeling(List<int> rijen) async {
+    if (isDemo) {
+      final oud = [...DemoData.stallen.value]..sort((a, b) => '${a.rij}${a.nummer.toString().padLeft(4, '0')}'.compareTo('${b.rij}${b.nummer.toString().padLeft(4, '0')}'));
+      final nieuw = <Stal>[];
+      var n = 0;
+      for (var i = 0; i < rijen.length; i++) {
+        final letter = String.fromCharCode(65 + i);
+        final inRij = oud.where((s) => s.rij == letter).toList();
+        for (var k = 0; k < rijen[i]; k++) {
+          n++;
+          final bestaand = k < inRij.length ? inRij[k] : null;
+          nieuw.add(Stal(id: bestaand?.id ?? DemoData.nieuwId(), nummer: n, x: 0, y: 0, breedte: 56, diepte: 70, rij: letter));
+        }
+      }
+      final ids = nieuw.map((s) => s.id).toSet();
+      for (final p in DemoData.paarden.value) {
+        if (p.stalId != null && !ids.contains(p.stalId)) DemoData.werkPaardBij(p.id, {'stal_id': null});
+      }
+      DemoData.stallen.value = nieuw;
+      return;
+    }
+    await sb.rpc('stal_indeling', params: {'rijen': rijen});
+  }
+
   static Stream<List<KaartElement>> elementen() => _elementen.stream;
   static Stream<Map<String, Set<String>>> eigenaren() => _eigenaren.stream;
 
@@ -129,7 +184,7 @@ class Db {
 
   /// Na uitloggen: verbindingen opnieuw opbouwen bij de volgende gebruiker.
   static void resetLive() {
-    for (final l in <Live<Object>>[_paarden, _stallen, _diensten, _mededelingen, _elementen, _eigenaren]) {
+    for (final l in <Live<Object>>[_paarden, _stallen, _diensten, _mededelingen, _elementen, _eigenaren, _vinkjes]) {
       l.reset();
     }
   }

@@ -70,6 +70,7 @@ class Pil extends StatelessWidget {
       );
 }
 
+/// Ronde avatar: foto als die er is, anders de tekening in de juiste vachtkleur.
 class PaardAvatar extends StatelessWidget {
   final Paard paard;
   final double grootte;
@@ -77,26 +78,187 @@ class PaardAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Container(
+      width: grootte,
+      height: grootte,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: K.wit, width: 2),
+        boxShadow: const [BoxShadow(color: Color(0x1F172318), blurRadius: 8, offset: Offset(0, 2))],
+      ),
+      child: ClipOval(child: PaardBeeld(paard)),
+    );
+  }
+}
+
+/// Foto van het paard (passend bijgesneden), of de tekening als er geen foto is.
+class PaardBeeld extends StatelessWidget {
+  final Paard paard;
+  final BoxFit fit;
+  const PaardBeeld(this.paard, {super.key, this.fit = BoxFit.cover});
+
+  @override
+  Widget build(BuildContext context) {
+    final tekening = PaardTekening(vacht: paard.vacht, bles: paard.bles);
+    if (paard.fotoPad == null) return tekening;
     return FutureBuilder<String?>(
       future: Db.fotoUrl(paard.fotoPad),
       builder: (context, snap) {
         final url = snap.data;
-        return Container(
-          width: grootte,
-          height: grootte,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: tintVoor(paard.naam),
-            border: Border.all(color: K.wit, width: 2),
-            boxShadow: const [BoxShadow(color: Color(0x1F172318), blurRadius: 8, offset: Offset(0, 2))],
-            image: url == null ? null : DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
-          ),
-          alignment: Alignment.center,
-          child: url == null ? Text(paard.initiaal, style: kop(grootte * 0.34, color: K.groen, weight: FontWeight.w700)) : null,
-        );
+        if (url == null) return tekening;
+        return Image.network(url, fit: fit, width: double.infinity, height: double.infinity, errorBuilder: (_, __, ___) => tekening);
       },
     );
   }
+}
+
+/// Getekend paardenhoofd (van opzij) op een zachte achtergrond in de vachtkleur.
+class PaardTekening extends StatelessWidget {
+  final String vacht;
+  final bool bles;
+  const PaardTekening({super.key, required this.vacht, this.bles = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = vachtKleuren[vacht] ?? vachtKleuren['bruin']!;
+    return ColoredBox(
+      color: k.$4,
+      child: CustomPaint(painter: _HoofdSchilder(k.$2, k.$3, bles, vacht), size: Size.infinite),
+    );
+  }
+}
+
+class _HoofdSchilder extends CustomPainter {
+  final Color vacht, manen;
+  final bool bles;
+  final String soort;
+  _HoofdSchilder(this.vacht, this.manen, this.bles, this.soort);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Tekening in een vak van 100×100, onderaan gecentreerd en passend gemaakt
+    final s = (size.shortestSide * 0.92) / 100;
+    canvas.save();
+    canvas.translate((size.width - 100 * s) / 2 + 4 * s, size.height - 100 * s + 2 * s);
+    canvas.scale(s);
+    final hoofd = Path()
+      ..moveTo(68, 16)
+      ..cubicTo(60, 12, 51, 15, 45, 22)
+      ..lineTo(26, 45)
+      ..cubicTo(20, 52, 17, 59, 19, 65)
+      ..cubicTo(21, 71, 28, 73, 34, 71)
+      ..lineTo(44, 67)
+      ..cubicTo(49, 74, 53, 86, 55, 100)
+      ..lineTo(88, 100)
+      ..cubicTo(88, 78, 85, 56, 81, 41)
+      ..cubicTo(78, 30, 75, 22, 68, 16)
+      ..close();
+    final maan = Path()
+      ..moveTo(74, 20)
+      ..cubicTo(84, 32, 90, 54, 92, 100)
+      ..lineTo(84, 100)
+      ..cubicTo(82, 62, 78, 42, 70, 28)
+      ..close();
+    final oor = Path()
+      ..moveTo(64, 17)
+      ..lineTo(67, 4)
+      ..lineTo(73, 19)
+      ..close();
+    canvas.drawPath(maan, Paint()..color = manen);
+    canvas.drawPath(hoofd, Paint()..color = vacht);
+    canvas.drawPath(oor, Paint()..color = vacht);
+    // Bont: grote vlekken; appaloosa: stippen
+    if (soort == 'bont') {
+      canvas.save();
+      canvas.clipPath(hoofd);
+      final vlek = Paint()..color = const Color(0xFF6B3F24);
+      canvas.drawOval(const Rect.fromLTWH(56, 40, 40, 34), vlek);
+      canvas.drawOval(const Rect.fromLTWH(46, 82, 30, 24), vlek);
+      canvas.restore();
+    } else if (soort == 'appaloosa') {
+      canvas.save();
+      canvas.clipPath(hoofd);
+      final stip = Paint()..color = const Color(0xFF5A4636);
+      for (final o in const [Offset(62, 50), Offset(72, 62), Offset(66, 78), Offset(78, 84), Offset(58, 90), Offset(80, 48), Offset(70, 92)]) {
+        canvas.drawCircle(o, 2.6, stip);
+      }
+      canvas.restore();
+    }
+    if (bles) {
+      final b = Path()
+        ..moveTo(44, 25)
+        ..cubicTo(40, 34, 32, 46, 27, 58)
+        ..lineTo(31, 60)
+        ..cubicTo(36, 49, 43, 37, 47, 27)
+        ..close();
+      canvas.drawPath(b, Paint()..color = const Color(0xFFF4EFE6));
+    }
+    // kaaklijn, oog, neusgat
+    canvas.drawPath(
+      Path()
+        ..moveTo(44, 67)
+        ..cubicTo(48, 60, 52, 52, 60, 48),
+      Paint()
+        ..color = const Color(0x1F000000)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
+    canvas.drawCircle(const Offset(52, 35), 2.6, Paint()..color = const Color(0xFF1A1210));
+    canvas.drawOval(Rect.fromCenter(center: const Offset(25, 62), width: 4, height: 2.8), Paint()..color = const Color(0x991A1210));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _HoofdSchilder old) => old.vacht != vacht || old.bles != bles || old.soort != soort;
+}
+
+/// Klein dekentje in de kleur van de soort deken.
+class DekenIcoon extends StatelessWidget {
+  final DekenSoort soort;
+  final double breedte;
+  const DekenIcoon(this.soort, {super.key, this.breedte = 28});
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size(breedte, breedte * 2 / 3), painter: _DekenSchilder(dekenKleuren[soort]!.$1, soort == DekenSoort.geen));
+}
+
+class _DekenSchilder extends CustomPainter {
+  final Color kleur;
+  final bool geen;
+  _DekenSchilder(this.kleur, this.geen);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 48;
+    canvas.scale(s);
+    final deken = Path()
+      ..moveTo(6, 8)
+      ..quadraticBezierTo(24, 2, 42, 8)
+      ..lineTo(44, 24)
+      ..quadraticBezierTo(24, 31, 4, 24)
+      ..close();
+    if (geen) {
+      canvas.drawPath(
+        deken,
+        Paint()
+          ..color = kleur
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5,
+      );
+      canvas.drawLine(const Offset(10, 26), const Offset(38, 6), Paint()
+        ..color = kleur
+        ..strokeWidth = 2.5);
+      return;
+    }
+    canvas.drawPath(deken, Paint()..color = kleur);
+    canvas.drawLine(const Offset(17, 6), const Offset(16, 28), Paint()
+      ..color = const Color(0x99FFFFFF)
+      ..strokeWidth = 2);
+  }
+
+  @override
+  bool shouldRepaint(covariant _DekenSchilder old) => old.kleur != kleur || old.geen != geen;
 }
 
 class Sectiekop extends StatelessWidget {

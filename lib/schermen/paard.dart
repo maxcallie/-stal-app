@@ -1,13 +1,13 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../db.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'foto.dart';
 
 /// Paardenkaart: alles wat je bij het voeren en dekens wisselen moet weten.
 class PaardScherm extends StatelessWidget {
@@ -96,6 +96,19 @@ class PaardScherm extends StatelessWidget {
                           _VoerRij(label: 'Ochtend', waarde: p.voerOchtend, icoon: Icons.wb_twilight_rounded),
                           const SizedBox(height: 8),
                           _VoerRij(label: 'Avond', waarde: p.voerAvond, icoon: Icons.dark_mode_outlined),
+                          if ((p.bijzonderheden ?? '').trim().isNotEmpty) ...[
+                            const SizedBox(height: 18),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(color: const Color(0xFFFFF6EA), borderRadius: BorderRadius.circular(16)),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text('LET OP', style: tekst(12, color: const Color(0xFF8A4B0B), weight: FontWeight.w800).copyWith(letterSpacing: 0.5)),
+                                const SizedBox(height: 4),
+                                Text(p.bijzonderheden!.trim(), style: tekst(15, weight: FontWeight.w600).copyWith(height: 1.4)),
+                              ]),
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           _Gekoppeld(paardId: p.id),
                           if (p.bijgewerktOp != null)
@@ -190,26 +203,7 @@ class _Foto extends StatelessWidget {
   const _Foto({required this.paard});
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 320,
-      child: FutureBuilder<String?>(
-        future: Db.fotoUrl(paard.fotoPad),
-        builder: (context, s) {
-          if (s.data != null) return Image.network(s.data!, fit: BoxFit.cover, width: double.infinity);
-          return Container(
-            color: const Color(0xFF2B4A35),
-            alignment: Alignment.center,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.photo_camera_outlined, size: 52, color: Color(0xFFCFE0D3)),
-              const SizedBox(height: 8),
-              Text(paard.fotoPad == null ? 'Nog geen foto van ${paard.naam}' : 'Foto laden…', style: tekst(14, color: const Color(0xFFCFE0D3))),
-            ]),
-          );
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SizedBox(height: 340, child: PaardBeeld(paard));
 }
 
 class _VoerRij extends StatelessWidget {
@@ -257,9 +251,12 @@ class _PaardFormulierState extends State<PaardFormulier> {
   late final _dekenM = TextEditingController(text: widget.paard?.dekenMiddag);
   late final _voerO = TextEditingController(text: widget.paard?.voerOchtend);
   late final _voerA = TextEditingController(text: widget.paard?.voerAvond);
+  late final _bijz = TextEditingController(text: widget.paard?.bijzonderheden);
   late String? _stalId = widget.paard?.stalId ?? widget.stalId;
+  late String _vacht = widget.paard?.vacht ?? 'bruin';
+  late bool _bles = widget.paard?.bles ?? false;
   Uint8List? _foto;
-  String _fotoExt = 'jpg';
+  String _fotoExt = 'png';
   bool _bezig = false;
   Set<String>? _eigenaren; // alleen beheerder; null = nog niet geladen
   late final Future<List<Profiel>> _profielen = Db.profielen();
@@ -267,20 +264,18 @@ class _PaardFormulierState extends State<PaardFormulier> {
 
   @override
   void dispose() {
-    for (final c in [_naam, _ras, _leeftijd, _dekenO, _dekenM, _voerO, _voerA]) {
+    for (final c in [_naam, _ras, _leeftijd, _dekenO, _dekenM, _voerO, _voerA, _bijz]) {
       c.dispose();
     }
     super.dispose();
   }
 
   Future<void> _kiesFoto() async {
-    final bestand = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 82);
-    if (bestand == null) return;
-    final bytes = await bestand.readAsBytes();
-    final naam = bestand.name.toLowerCase();
+    final bytes = await kiesPaardFoto(context);
+    if (bytes == null) return;
     setState(() {
       _foto = bytes;
-      _fotoExt = naam.endsWith('.png') ? 'png' : 'jpg';
+      _fotoExt = 'png';
     });
   }
 
@@ -299,6 +294,9 @@ class _PaardFormulierState extends State<PaardFormulier> {
         'voer_ochtend': _voerO.text.trim(),
         'voer_avond': _voerA.text.trim(),
         'stal_id': _stalId,
+        'vacht': _vacht,
+        'bles': _bles,
+        'bijzonderheden': _leeg(_bijz.text),
       };
       if (!_admin) {
         velden.remove('stal_id');
@@ -354,28 +352,70 @@ class _PaardFormulierState extends State<PaardFormulier> {
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
                 children: [
                   Center(
-                    child: GestureDetector(
-                      onTap: _kiesFoto,
-                      child: Container(
-                        width: 120,
-                        height: 120,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFF2B4A35),
-                          image: _foto != null ? DecorationImage(image: MemoryImage(_foto!), fit: BoxFit.cover) : null,
-                        ),
-                        child: _foto != null
-                            ? null
-                            : (widget.paard?.fotoPad != null
-                                ? ClipOval(child: FutureBuilder<String?>(
-                                    future: Db.fotoUrl(widget.paard!.fotoPad),
-                                    builder: (c, s) => s.data == null ? const SizedBox() : Image.network(s.data!, fit: BoxFit.cover, width: 120, height: 120),
-                                  ))
-                                : const Icon(Icons.add_a_photo_outlined, color: Color(0xFFCFE0D3), size: 32)),
+                    child: Semantics(
+                      button: true,
+                      label: 'Foto kiezen',
+                      child: GestureDetector(
+                        onTap: _kiesFoto,
+                        child: Stack(clipBehavior: Clip.none, children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: SizedBox(
+                              width: 160,
+                              height: 160,
+                              child: _foto != null
+                                  ? Image.memory(_foto!, fit: BoxFit.cover)
+                                  : (widget.paard?.fotoPad != null
+                                      ? PaardBeeld(Paard(
+                                          id: widget.paard!.id,
+                                          naam: '',
+                                          voerOchtend: '',
+                                          voerAvond: '',
+                                          fotoPad: widget.paard!.fotoPad,
+                                          vacht: _vacht,
+                                          bles: _bles,
+                                        ))
+                                      : PaardTekening(vacht: _vacht, bles: _bles)),
+                            ),
+                          ),
+                          Positioned(
+                            right: -6,
+                            bottom: -6,
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(color: K.groen, shape: BoxShape.circle, border: Border.all(color: K.achtergrond, width: 3)),
+                              child: const Icon(Icons.photo_camera_outlined, color: K.wit, size: 20),
+                            ),
+                          ),
+                        ]),
                       ),
                     ),
                   ),
-                  Center(child: TextButton(onPressed: _kiesFoto, child: const Text('Foto kiezen (optioneel)'))),
+                  Center(child: TextButton(onPressed: _kiesFoto, child: Text(_foto != null || widget.paard?.fotoPad != null ? 'Andere foto' : 'Foto toevoegen'))),
+                  const SizedBox(height: 4),
+                  Text('Zonder foto tekenen we je paard in deze vachtkleur', textAlign: TextAlign.center, style: tekst(12.5, color: K.grijs)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final e in vachtKleuren.entries)
+                        ChoiceChip(
+                          label: Text(e.value.$1),
+                          avatar: CircleAvatar(backgroundColor: e.value.$2, radius: 8),
+                          selected: _vacht == e.key,
+                          onSelected: (_) => setState(() => _vacht = e.key),
+                        ),
+                    ],
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _bles,
+                    onChanged: (v) => setState(() => _bles = v),
+                    title: const Text('Bles (witte streep over het hoofd)'),
+                  ),
                   const SizedBox(height: 8),
                   TextFormField(
                     controller: _naam,
@@ -408,7 +448,7 @@ class _PaardFormulierState extends State<PaardFormulier> {
                       decoration: const InputDecoration(labelText: 'Stal'),
                       items: [
                         const DropdownMenuItem<String?>(value: null, child: Text('Nog geen stal')),
-                        for (final s in stallen) DropdownMenuItem<String?>(value: s.id, child: Text('Stal ${s.nummer}')),
+                        for (final s in stallen) DropdownMenuItem<String?>(value: s.id, child: Text('Stal ${s.nummer} · rij ${s.rij}')),
                       ],
                       onChanged: (v) => setState(() => _stalId = v),
                     ),
@@ -473,6 +513,18 @@ class _PaardFormulierState extends State<PaardFormulier> {
                     minLines: 1,
                     decoration: const InputDecoration(labelText: 'Voer avond *'),
                     validator: (v) => (v == null || v.trim().isEmpty) ? 'Voer avond is verplicht' : null,
+                  ),
+                  const SizedBox(height: 22),
+                  Text('Let op', style: kop(17)),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _bijz,
+                    maxLines: 3,
+                    minLines: 1,
+                    decoration: const InputDecoration(
+                      labelText: 'Bijzonderheden (optioneel)',
+                      hintText: 'Bijv. vliegenmasker op, medicijn door het voer',
+                    ),
                   ),
                   const SizedBox(height: 28),
                   FilledButton(

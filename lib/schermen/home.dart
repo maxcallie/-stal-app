@@ -79,7 +79,7 @@ class HomeScherm extends StatelessWidget {
                           },
                         ),
                         const SizedBox(height: 6),
-                        Sectiekop('Paarden', actie: 'Plattegrond', onActie: () => naarTab(1)),
+                        Sectiekop('Paarden', actie: 'Stalbord', onActie: () => naarTab(1)),
                         SizedBox(
                           height: 84,
                           child: paarden.isEmpty
