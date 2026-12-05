@@ -32,6 +32,8 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Bouwen
         run: flutter build web --release --base-href /${{ github.event.repository.name }}/
+      - name: Oude service worker opruimen
+        run: cp tools/opruim_service_worker.js build/web/flutter_service_worker.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
