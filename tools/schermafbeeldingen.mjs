@@ -57,23 +57,23 @@ for (const [naam, q] of schermen) {
 }
 
 await test('paard afvinken', '&tab=1&tijd=ochtend', async (p) => {
-  await tik(p, p.locator('[aria-label="Bella afvinken"]').first());
+  await tik(p, p.getByRole('button', { name: 'Bella afvinken' }).first());
   await p.screenshot({ path: 'schermen/10-afgevinkt.png' });
-  const ok = (await p.locator('[aria-label="Bella is klaar, terugzetten"]').count()) > 0;
+  const ok = (await p.getByRole('button', { name: 'Bella is klaar, terugzetten' }).count()) > 0;
   return ok ? 'OK' : 'vinkje niet gezet';
 });
 
 await test('vrije stal vullen', '&tab=1&tijd=ochtend', async (p) => {
-  await tik(p, p.locator('[aria-label="Stal 4, vrij"]').first());
+  await tik(p, p.getByRole('button', { name: 'Stal 4, vrij' }).first());
   await p.screenshot({ path: 'schermen/11-kies-paard.png' });
   await tik(p, p.locator('[aria-label*="Fleur"], flt-semantics:has-text("Fleur")').last());
   await p.screenshot({ path: 'schermen/12-na-koppelen.png' });
-  const ok = (await p.locator('[aria-label="Fleur, stal 4"]').count()) > 0;
+  const ok = (await p.getByRole('button', { name: /Fleur, stal 4/ }).count()) > 0;
   return ok ? 'OK' : 'Fleur niet in stal 4';
 });
 
 await test('paardenkaart openen', '&tab=1&tijd=ochtend', async (p) => {
-  await tik(p, p.locator('[aria-label="Bella, stal 1"]').first());
+  await tik(p, p.getByRole('button', { name: /^Bella, stal 1/ }).first());
   await p.screenshot({ path: 'schermen/13-paardenkaart.png' });
   await tik(p, p.locator('[aria-label="Paard bewerken"], [aria-label*="bewerken"]').first());
   await p.screenshot({ path: 'schermen/14-formulier.png' });
@@ -81,7 +81,9 @@ await test('paardenkaart openen', '&tab=1&tijd=ochtend', async (p) => {
 });
 
 await test('stal indelen', '&tab=3', async (p) => {
-  await tik(p, p.locator('flt-semantics:has-text("Stal indelen")').last());
+  await p.mouse.wheel(0, 900);
+  await p.waitForTimeout(1200);
+  await tik(p, p.getByRole('button', { name: /Stal indelen/ }).last());
   await p.screenshot({ path: 'schermen/15-indelen.png' });
   return (await p.locator('flt-semantics:has-text("Rij toevoegen")').count()) > 0 ? 'OK' : 'scherm niet gezien';
 });

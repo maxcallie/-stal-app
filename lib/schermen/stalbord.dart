@@ -461,7 +461,7 @@ class _Schakelaar extends StatelessWidget {
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Icon(icoon, size: 17, color: aan ? _SB.tekst : _SB.grijs),
                 const SizedBox(width: 6),
-                Text(label, style: tekst(14, weight: FontWeight.w700, color: aan ? _SB.tekst : _SB.grijs)),
+                Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(14, weight: FontWeight.w700, color: aan ? _SB.tekst : _SB.grijs))),
               ]),
             ),
           ),
@@ -473,9 +473,9 @@ class _Schakelaar extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(color: const Color(0xFFE2DCCF), borderRadius: BorderRadius.circular(14)),
       child: Row(children: [
-        knop(false, 'Ochtend · naar buiten', Icons.wb_sunny_outlined),
+        knop(false, 'Ochtend · buiten', Icons.wb_sunny_outlined),
         const SizedBox(width: 4),
-        knop(true, 'Middag · naar binnen', Icons.nightlight_outlined),
+        knop(true, 'Middag · binnen', Icons.nightlight_outlined),
       ]),
     );
   }
