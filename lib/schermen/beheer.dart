@@ -8,6 +8,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home.dart';
+import 'paard.dart';
 
 /// Alleen voor beheerders: verdeling, mededelingen, leden en instellingen.
 class BeheerScherm extends StatefulWidget {
@@ -61,6 +62,8 @@ class _BeheerSchermState extends State<BeheerScherm> {
                   _ledenKaart('Wachten op goedkeuring', wachtend),
                   const SizedBox(height: 14),
                 ],
+                _PaardenBeheer(profielen: profielen),
+                const SizedBox(height: 14),
                 const _NieuweMededeling(),
                 const SizedBox(height: 14),
                 const _Mededelingen(),
@@ -394,6 +397,63 @@ class _InstellingenState extends State<_Instellingen> {
           label: const Text('Opslaan en agenda ophalen'),
         ),
       ]),
+    );
+  }
+}
+
+/// Alle paarden met stal en gekoppelde accounts; tik om te bewerken.
+class _PaardenBeheer extends StatelessWidget {
+  final List<Profiel> profielen;
+  const _PaardenBeheer({required this.profielen});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<Paard>>(
+      stream: Db.paarden(),
+      builder: (context, ps) => StreamBuilder<List<Stal>>(
+        stream: Db.stallen(),
+        builder: (context, ss) => StreamBuilder<Map<String, Set<String>>>(
+          stream: Db.eigenaren(),
+          builder: (context, es) {
+            final paarden = ps.data ?? const <Paard>[];
+            final stalNr = {for (final s in ss.data ?? const <Stal>[]) s.id: s.nummer};
+            final eigenaren = es.data ?? const <String, Set<String>>{};
+            final naamVan = {for (final p in profielen) p.id: p.voornaam};
+            return Kaart(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: Text('Paarden', style: kop(17))),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(44, 40)),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaardFormulier())),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Nieuw paard'),
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                if (paarden.isEmpty) Text('Nog geen paarden. Voeg het eerste paard toe.', style: tekst(14, color: K.grijs)),
+                for (final p in paarden)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: PaardAvatar(p, grootte: 42),
+                    title: Text(p.naam, style: tekst(15, weight: FontWeight.w600)),
+                    subtitle: Text(
+                      [
+                        p.stalId == null || stalNr[p.stalId] == null ? 'Geen stal' : 'Stal ${stalNr[p.stalId]}',
+                        (eigenaren[p.id] ?? const <String>{}).isEmpty
+                            ? 'nog niet gekoppeld'
+                            : (eigenaren[p.id]!.map((id) => naamVan[id] ?? '?').join(', ')),
+                      ].join(' · '),
+                      style: tekst(13, color: (eigenaren[p.id] ?? const <String>{}).isEmpty ? K.oranjeTekst : K.grijs),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaardFormulier(paard: p))),
+                  ),
+              ]),
+            );
+          },
+        ),
+      ),
     );
   }
 }

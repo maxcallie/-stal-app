@@ -721,6 +721,9 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
         _greep,
         Text('Stal ${stal.nummer} is vrij', style: kop(22)),
         const SizedBox(height: 4),
+        if (!(Db.profiel.value?.isAdmin ?? false))
+          Text('Er staat nog geen paard in deze stal.', style: tekst(14, color: const Color(0xFF4F5E54)))
+        else ...[
         Text('Wijs een bestaand paard toe of maak een nieuw paard aan.', style: tekst(14, color: const Color(0xFF4F5E54))),
         const SizedBox(height: 14),
         Row(children: [
@@ -733,6 +736,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
             ),
           ),
         ]),
+        ],
       ]);
     }
     final meta = [if (paard.ras != null && paard.ras!.isNotEmpty) paard.ras!, if (paard.leeftijd != null) '${paard.leeftijd} jaar', 'Stal ${stal.nummer}'].join(' · ');

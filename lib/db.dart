@@ -85,7 +85,34 @@ class Db {
       .order('aangemaakt_op', ascending: true)
       .map((rijen) => rijen.map(KaartElement.fromMap).toList()));
 
+  /// paard-id → de accounts die aan dat paard gekoppeld zijn
+  static final _eigenaren = Live<Map<String, Set<String>>>(() => sb
+      .from('paard_eigenaren')
+      .stream(primaryKey: ['paard_id', 'profiel_id'])
+      .map((rijen) {
+        final m = <String, Set<String>>{};
+        for (final r in rijen) {
+          m.putIfAbsent(r['paard_id'] as String, () => <String>{}).add(r['profiel_id'] as String);
+        }
+        return m;
+      }));
+
   static Stream<List<KaartElement>> elementen() => _elementen.stream;
+  static Stream<Map<String, Set<String>>> eigenaren() => _eigenaren.stream;
+
+  /// Beheerders mogen elk paard aanpassen, gekoppelde accounts alleen hun eigen paard.
+  static bool magPaardBewerken(String paardId, Map<String, Set<String>> eigenaren) {
+    final ik = profiel.value;
+    if (ik == null) return false;
+    return ik.isAdmin || (eigenaren[paardId]?.contains(ik.id) ?? false);
+  }
+
+  static Future<void> zetEigenaren(String paardId, Set<String> profielIds) async {
+    await sb.from('paard_eigenaren').delete().eq('paard_id', paardId);
+    if (profielIds.isNotEmpty) {
+      await sb.from('paard_eigenaren').insert([for (final id in profielIds) {'paard_id': paardId, 'profiel_id': id}]);
+    }
+  }
   static Stream<List<Paard>> paarden() => _paarden.stream;
   static Stream<List<Stal>> stallen() => _stallen.stream;
   static Stream<List<Dienst>> diensten() => _diensten.stream;
@@ -93,7 +120,7 @@ class Db {
 
   /// Na uitloggen: verbindingen opnieuw opbouwen bij de volgende gebruiker.
   static void resetLive() {
-    for (final l in <Live<Object>>[_paarden, _stallen, _diensten, _mededelingen, _elementen]) {
+    for (final l in <Live<Object>>[_paarden, _stallen, _diensten, _mededelingen, _elementen, _eigenaren]) {
       l.reset();
     }
   }
@@ -103,7 +130,7 @@ class Db {
     if (id == null) {
       final rij = await sb
           .from('paarden')
-          .insert({...velden, 'eigenaar_id': sb.auth.currentUser?.id})
+          .insert(velden)
           .select('id')
           .single();
       return rij['id'] as String;

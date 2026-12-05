@@ -79,5 +79,6 @@ Zet de inhoud van `build/web` online, bijvoorbeeld door de map naar https://app.
 
 - Alle tabellen zijn afgeschermd met Row Level Security.
 - Alleen goedgekeurde stalgenoten zien gegevens.
-- Stallen, kaart, mededelingen en instellingen kan alleen een beheerder wijzigen. Paarden kan elke stalgenoot aanpassen. Verwijderen mag alleen de eigenaar of een beheerder.
+- Stallen, kaart, mededelingen en instellingen kan alleen een beheerder wijzigen.
+- Alleen een beheerder maakt paarden aan, wijst ze aan een stal toe en koppelt ze aan accounts. Gekoppelde accounts mogen de gegevens van hun eigen paard aanpassen (dekens, voer, foto, ras, leeftijd). Verwijderen mag alleen een beheerder.
 - Foto's staan in een afgeschermde opslagplek en worden alleen met tijdelijke links getoond.

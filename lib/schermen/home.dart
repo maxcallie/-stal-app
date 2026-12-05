@@ -85,11 +85,13 @@ class HomeScherm extends StatelessWidget {
                           child: paarden.isEmpty
                               ? Align(
                                   alignment: Alignment.centerLeft,
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaardFormulier())),
-                                    icon: const Icon(Icons.add),
-                                    label: const Text('Eerste paard toevoegen'),
-                                  ),
+                                  child: p.isAdmin
+                                      ? OutlinedButton.icon(
+                                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaardFormulier())),
+                                          icon: const Icon(Icons.add),
+                                          label: const Text('Eerste paard toevoegen'),
+                                        )
+                                      : Text('Er staan nog geen paarden in de app.', style: tekst(14, color: K.grijs)),
                                 )
                               : ListView.separated(
                                   scrollDirection: Axis.horizontal,
