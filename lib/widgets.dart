@@ -24,9 +24,13 @@ class Glas extends StatelessWidget {
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
-            color: donker ? const Color(0xB814251A) : const Color(0x8CFFFFFF),
             borderRadius: radius,
-            border: Border.all(color: donker ? const Color(0x38FFFFFF) : const Color(0xB3FFFFFF)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: donker ? const [Color(0xC42A2A2A), Color(0xCC0A0A0A)] : const [Color(0xB3FFFFFF), Color(0x73FFFFFF)],
+            ),
+            border: Border.all(color: donker ? const Color(0x2EFFFFFF) : const Color(0xD9FFFFFF)),
           ),
           child: child,
         ),
@@ -35,6 +39,7 @@ class Glas extends StatelessWidget {
   }
 }
 
+/// Kaart van mat glas. Wit standaard; met een kleur wordt het getint glas.
 class Kaart extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -44,15 +49,72 @@ class Kaart extends StatelessWidget {
   const Kaart({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.kleur = K.wit, this.rand});
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          color: kleur,
-          borderRadius: BorderRadius.circular(26),
-          border: rand == null ? null : Border.all(color: rand!),
+  Widget build(BuildContext context) => GlasVlak(kleur: kleur, padding: padding, rand: rand, child: child);
+}
+
+/// Mat glas met blur, een lichte rand en een zachte glans van linksboven.
+class GlasVlak extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color kleur;
+  final Color? rand;
+  final double radius;
+  const GlasVlak({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.kleur = K.wit, this.rand, this.radius = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius);
+    return ClipRRect(
+      borderRadius: r,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            borderRadius: r,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [kleur.withValues(alpha: kleur == K.wit ? 0.78 : 0.88), kleur.withValues(alpha: kleur == K.wit ? 0.52 : 0.66)],
+            ),
+            border: Border.all(color: rand ?? const Color(0xCCFFFFFF), width: 1.2),
+          ),
+          child: child,
         ),
-        child: child,
+      ),
+    );
+  }
+}
+
+/// Achtergrond van de app: lichtgrijs met zachte kleurvlekken, zodat het glas
+/// er echt als glas uitziet.
+class GlasAchtergrond extends StatelessWidget {
+  const GlasAchtergrond({super.key});
+
+  Widget _vlek(Color kleur, double grootte) => Container(
+        width: grootte,
+        height: grootte,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(colors: [kleur, kleur.withValues(alpha: 0)]),
+        ),
       );
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF3F3F1), Color(0xFFE6E6E4)]),
+        ),
+        child: Stack(clipBehavior: Clip.hardEdge, children: [
+          Positioned(top: -120, right: -140, child: _vlek(const Color(0xAAB8E3D9), 420)),
+          Positioned(top: 260, left: -170, child: _vlek(const Color(0x99D9C8F5), 420)),
+          Positioned(bottom: -140, right: -120, child: _vlek(const Color(0x99FAD7A0), 440)),
+        ]),
+      ),
+    );
+  }
 }
 
 class Pil extends StatelessWidget {
@@ -64,7 +126,7 @@ class Pil extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(color: achter, borderRadius: BorderRadius.circular(999)),
+        decoration: BoxDecoration(color: achter.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(999), border: Border.all(color: const Color(0xCCFFFFFF))),
         child: Text(label, style: tekst(12, color: voor, weight: FontWeight.w600)),
       );
 }
@@ -290,7 +352,7 @@ class Labelveld extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: achter, borderRadius: BorderRadius.circular(22)),
+        decoration: BoxDecoration(color: achter.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xB3FFFFFF))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -352,10 +414,24 @@ class Paneel extends StatelessWidget {
   const Paneel({super.key, required this.child, this.padding = const EdgeInsets.all(14)});
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: padding,
-        decoration: BoxDecoration(color: K.paneel, borderRadius: BorderRadius.circular(30)),
-        child: child,
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(30),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(30),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xEB2B2B2B), Color(0xF5080808)],
+              ),
+              border: Border.all(color: const Color(0x29FFFFFF)),
+            ),
+            child: child,
+          ),
+        ),
       );
 }
 
@@ -367,14 +443,14 @@ class PaneelRij extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: K.paneelVak,
+        color: const Color(0x14FFFFFF),
         borderRadius: BorderRadius.circular(22),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFF2C2C2C))),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x1FFFFFFF))),
             child: child,
           ),
         ),
@@ -404,8 +480,8 @@ class PilPaar extends StatelessWidget {
         label: label,
         excludeSemantics: true,
         child: Material(
-          color: aan ? kleur : K.wit,
-          shape: StadiumBorder(side: BorderSide(color: aan ? K.tekst : Colors.transparent, width: 1.5)),
+          color: aan ? kleur.withValues(alpha: kleur == K.achtergrond ? 0.55 : 0.92) : const Color(0x8CFFFFFF),
+          shape: StadiumBorder(side: BorderSide(color: aan ? K.tekst : const Color(0xD9FFFFFF), width: 1.5)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -435,7 +511,7 @@ class PilPaar extends StatelessWidget {
         child: Container(
           width: 30,
           height: 30,
-          decoration: BoxDecoration(color: K.paneel, shape: BoxShape.circle, border: Border.all(color: K.achtergrond, width: 3)),
+          decoration: BoxDecoration(color: K.paneel, shape: BoxShape.circle, border: Border.all(color: const Color(0xE6FFFFFF), width: 3)),
           child: Icon(midden, size: 15, color: K.wit),
         ),
       ),

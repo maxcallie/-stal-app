@@ -64,7 +64,7 @@ class _DienstenSchermState extends State<DienstenScherm> {
                           borderRadius: BorderRadius.circular(999),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(999)),
+                            decoration: BoxDecoration(color: const Color(0x99FFFFFF), borderRadius: BorderRadius.circular(999), border: Border.all(color: const Color(0xD9FFFFFF))),
                             child: Row(mainAxisSize: MainAxisSize.min, children: [
                               _syncBezig
                                   ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: K.accent))
@@ -184,10 +184,10 @@ class _DagKnop extends StatelessWidget {
   Widget build(BuildContext context) {
     final wd = DateFormat('EE', 'nl').format(dag);
     return Material(
-      color: gekozen ? K.paneel : K.wit,
-      borderRadius: BorderRadius.circular(99),
+      color: gekozen ? K.paneel : const Color(0x99FFFFFF),
+      shape: const StadiumBorder(side: BorderSide(color: Color(0xD9FFFFFF))),
       child: InkWell(
-        borderRadius: BorderRadius.circular(99),
+        customBorder: const StadiumBorder(),
         onTap: onTap,
         child: SizedBox(
           height: 70,

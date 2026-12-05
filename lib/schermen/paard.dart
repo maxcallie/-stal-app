@@ -47,7 +47,10 @@ class PaardScherm extends StatelessWidget {
                     Transform.translate(
                       offset: const Offset(0, -28),
                       child: Container(
-                        decoration: const BoxDecoration(color: K.achtergrond, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF6F6F4), Color(0xFFE9E9E7)]),
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+                        ),
                         padding: const EdgeInsets.fromLTRB(20, 22, 20, 40),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

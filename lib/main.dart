@@ -332,7 +332,10 @@ class _ShellState extends State<Shell> {
     if (_index >= paginas.length) _index = 0;
 
     return Scaffold(
-      body: Center(
+      backgroundColor: K.achtergrond,
+      body: Stack(children: [
+        const Positioned.fill(child: GlasAchtergrond()),
+        Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: Stack(
@@ -343,14 +346,15 @@ class _ShellState extends State<Shell> {
                 right: 0,
                 bottom: 22,
                 child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: K.paneel,
                       borderRadius: BorderRadius.circular(40),
-                      border: Border.all(color: K.achtergrond, width: 3),
-                      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 18, offset: Offset(0, 6))],
+                      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 8))],
                     ),
+                    child: Glas(
+                    donker: true,
+                    padding: const EdgeInsets.all(6),
+                    radius: BorderRadius.circular(40),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -382,12 +386,14 @@ class _ShellState extends State<Shell> {
                       ],
                     ),
                   ),
+                  ),
                 ),
               ),
             ],
           ),
         ),
       ),
+      ]),
     );
   }
 }

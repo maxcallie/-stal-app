@@ -52,7 +52,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: _SB.achtergrond,
+      color: Colors.transparent,
       child: StreamBuilder<List<Stal>>(
         stream: Db.stallen(),
         builder: (context, stalSnap) => StreamBuilder<List<Paard>>(
@@ -185,7 +185,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
         Row(children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(99)),
+            decoration: BoxDecoration(color: const Color(0x99FFFFFF), borderRadius: BorderRadius.circular(99), border: Border.all(color: const Color(0xD9FFFFFF))),
             child: Text(datum[0].toUpperCase() + datum.substring(1), style: tekst(13, weight: FontWeight.w700, color: _SB.tekst)),
           ),
         ]),
@@ -207,7 +207,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
               tween: Tween(end: totaal == 0 ? 0 : klaar / totaal),
               duration: const Duration(milliseconds: 400),
               curve: Curves.easeOutCubic,
-              builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 12, backgroundColor: K.wit, color: K.paneel),
+              builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 12, backgroundColor: const Color(0x99FFFFFF), color: K.paneel),
             ),
           ),
         ),
@@ -374,15 +374,27 @@ class _Tegel extends StatelessWidget {
                 height: _fotoHoogte,
                 child: Stack(fit: StackFit.expand, children: [
                   PaardBeeld(paard),
+                  const Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 46,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00111111), Color(0xCC111111)]),
+                      ),
+                    ),
+                  ),
                   if (stal != null)
                     Positioned(
                       left: 10,
                       top: 10,
-                      child: Container(
+                      child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 120),
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                        decoration: BoxDecoration(color: const Color(0xE6FFFFFF), borderRadius: BorderRadius.circular(99)),
-                        child: Text(stal!.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(12, weight: FontWeight.w800, color: _SB.tekst)),
+                        child: Glas(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          child: Text(stal!.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(12, weight: FontWeight.w800, color: _SB.tekst)),
+                        ),
                       ),
                     ),
                   if (onVink != null)
@@ -401,8 +413,9 @@ class _Tegel extends StatelessWidget {
                             height: 46,
                             padding: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
-                              color: klaar ? K.paneel : K.wit,
+                              color: klaar ? K.paneel : const Color(0xE6FFFFFF),
                               shape: BoxShape.circle,
+                              border: Border.all(color: const Color(0xCCFFFFFF)),
                               boxShadow: const [BoxShadow(color: Color(0x29000000), blurRadius: 8, offset: Offset(0, 2))],
                             ),
                             child: Container(
@@ -478,8 +491,8 @@ class _VrijeTegel extends StatelessWidget {
       label: 'Stal ${stal.nummer}, vrij',
       excludeSemantics: true,
       child: Material(
-        color: K.wit,
-        borderRadius: BorderRadius.circular(26),
+        color: const Color(0x8CFFFFFF),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26), side: const BorderSide(color: Color(0xD9FFFFFF))),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -491,7 +504,7 @@ class _VrijeTegel extends StatelessWidget {
                 height: _fotoHoogte,
                 child: Stack(fit: StackFit.expand, children: [
                   const ColoredBox(
-                    color: Color(0xFFE6E6E6),
+                    color: Color(0x33FFFFFF),
                     child: Center(child: RingIcoon(Icons.add_rounded, grootte: 52, kleur: Color(0xFF8A8A8A))),
                   ),
                   Positioned(
@@ -541,9 +554,9 @@ class _Chip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: aan ? _SB.tekst : K.wit,
+            color: aan ? _SB.tekst : const Color(0x99FFFFFF),
             borderRadius: BorderRadius.circular(99),
-            border: Border.all(color: aan ? _SB.tekst : _SB.lijn),
+            border: Border.all(color: aan ? _SB.tekst : const Color(0xD9FFFFFF)),
           ),
           child: Text(label, style: tekst(13, weight: FontWeight.w700, color: aan ? K.wit : _SB.tekst)),
         ),
@@ -561,7 +574,7 @@ class _LegeStal extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 24),
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(22)),
+      decoration: BoxDecoration(color: const Color(0x99FFFFFF), borderRadius: BorderRadius.circular(26), border: Border.all(color: const Color(0xD9FFFFFF))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Je stal is nog leeg', style: _titel(22)),
         const SizedBox(height: 6),

@@ -83,7 +83,7 @@ class _BeheerSchermState extends State<BeheerScherm> {
   Widget _tegel(String getal, String label, {Color kleur = K.tekst}) => Expanded(
         child: Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(color: const Color(0x99FFFFFF), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xD9FFFFFF))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(getal, style: kop(24, color: kleur)),
             Text(label, style: tekst(12, color: K.grijs)),
