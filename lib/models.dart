@@ -188,8 +188,9 @@ class Instellingen {
   final String woordenBuiten;
   final String woordenBinnen;
   final DateTime? laatsteSync;
+  final bool alleenLezen;
 
-  Instellingen({required this.stalNaam, this.agendaId, required this.woordenBuiten, required this.woordenBinnen, this.laatsteSync});
+  Instellingen({required this.stalNaam, this.agendaId, required this.woordenBuiten, required this.woordenBinnen, this.laatsteSync, this.alleenLezen = true});
 
   factory Instellingen.fromMap(Map<String, dynamic> m) => Instellingen(
         stalNaam: m['stal_naam'] ?? 'Onze stal',
@@ -197,6 +198,7 @@ class Instellingen {
         woordenBuiten: m['woorden_buiten'] ?? 'buiten',
         woordenBinnen: m['woorden_binnen'] ?? 'binnen',
         laatsteSync: m['laatste_sync'] == null ? null : DateTime.parse(m['laatste_sync']).toLocal(),
+        alleenLezen: m['agenda_alleen_lezen'] != false,
       );
 }
 

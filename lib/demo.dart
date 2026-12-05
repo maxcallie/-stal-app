@@ -20,7 +20,7 @@ class DemoData {
     Profiel(id: 'demo-p4', naam: 'Lisa Bakker', agendaNaam: 'Lisa', agendaKleur: '3', rol: 'lid', goedgekeurd: true),
   ];
 
-  static final instellingen = Instellingen(stalNaam: 'Stal De Hoeve', woordenBuiten: 'buiten', woordenBinnen: 'binnen', laatsteSync: DateTime.now());
+  static final instellingen = Instellingen(stalNaam: 'Stal De Hoeve', woordenBuiten: 'buiten', woordenBinnen: 'binnen', laatsteSync: DateTime.now(), alleenLezen: false);
 
   static final stallen = ValueNotifier<List<Stal>>([
     for (var i = 0; i < 6; i++) Stal(id: 'demo-s${i + 1}', nummer: i + 1, x: 0, y: 0, breedte: 56, diepte: 70, gang: 1, kant: 'links'),

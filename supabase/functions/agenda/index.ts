@@ -8,6 +8,10 @@
 //
 // Benodigde secrets: GOOGLE_SERVICE_ACCOUNT (de volledige JSON-sleutel van het service-account)
 // en optioneel GOOGLE_CALENDAR_ID (anders instellingen.agenda_id).
+//
+// Staat instellingen.agenda_alleen_lezen aan (standaard), dan vraagt de functie bij Google
+// alleen leesrechten aan en weigert ze aanmelden en afmelden. Er wordt dan nooit iets
+// in de Google Agenda veranderd.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
@@ -25,7 +29,8 @@ class Fout extends Error {
 }
 
 // ---------- Google: token via service-account (RS256-JWT) ----------
-let tokenCache: { token: string; verloopt: number } | null = null;
+const tokenCache = new Map<string, { token: string; verloopt: number }>();
+let alleenLezen = true;
 
 function b64url(data: Uint8Array | string): string {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
@@ -35,7 +40,9 @@ function b64url(data: Uint8Array | string): string {
 }
 
 async function googleToken(): Promise<string> {
-  if (tokenCache && tokenCache.verloopt > Date.now() + 60_000) return tokenCache.token;
+  const scope = alleenLezen ? "https://www.googleapis.com/auth/calendar.readonly" : "https://www.googleapis.com/auth/calendar";
+  const cached = tokenCache.get(scope);
+  if (cached && cached.verloopt > Date.now() + 60_000) return cached.token;
   const raw = Deno.env.get("GOOGLE_SERVICE_ACCOUNT");
   if (!raw) throw new Fout(500, "GOOGLE_SERVICE_ACCOUNT ontbreekt in de secrets");
   const sa = JSON.parse(raw);
@@ -43,7 +50,7 @@ async function googleToken(): Promise<string> {
   const kop = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(JSON.stringify({
     iss: sa.client_email,
-    scope: "https://www.googleapis.com/auth/calendar",
+    scope,
     aud: sa.token_uri ?? "https://oauth2.googleapis.com/token",
     iat: nu,
     exp: nu + 3600,
@@ -66,11 +73,15 @@ async function googleToken(): Promise<string> {
   });
   if (!res.ok) throw new Fout(502, `Google-token mislukt: ${await res.text()}`);
   const data = await res.json();
-  tokenCache = { token: data.access_token, verloopt: Date.now() + data.expires_in * 1000 };
+  tokenCache.set(scope, { token: data.access_token, verloopt: Date.now() + data.expires_in * 1000 });
   return data.access_token;
 }
 
 async function google(pad: string, init: RequestInit = {}): Promise<any> {
+  // Extra slot: in de leesstand gaat er nooit een wijziging naar Google
+  if (alleenLezen && init.method && init.method !== "GET") {
+    throw new Fout(403, "De agenda staat op alleen lezen: er wordt niets in Google Agenda veranderd");
+  }
   const token = await googleToken();
   const res = await fetch(`https://www.googleapis.com/calendar/v3${pad}`, {
     ...init,
@@ -233,7 +244,13 @@ Deno.serve(async (req) => {
     const { data: ik } = await admin.from("profielen").select("*").eq("id", userData.user.id).single();
     if (!ik?.goedgekeurd) throw new Fout(403, "Je account is nog niet goedgekeurd door een beheerder");
 
+    const { data: inst } = await admin.from("instellingen").select("agenda_alleen_lezen").eq("id", 1).single();
+    alleenLezen = inst?.agenda_alleen_lezen !== false;
+
     const body = await req.json().catch(() => ({}));
+    if (alleenLezen && (body.actie === "aanmelden" || body.actie === "afmelden")) {
+      throw new Fout(403, "De agenda staat op alleen lezen. Aanmelden kan nog niet via de app.");
+    }
     switch (body.actie) {
       case "sync": return json(await sync(admin, body.forceer === true && ik.rol === "admin"));
       case "aanmelden": return json(await aanmelden(admin, ik, body.dienst_id));

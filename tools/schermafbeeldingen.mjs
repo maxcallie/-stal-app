@@ -56,13 +56,6 @@ for (const [naam, q] of schermen) {
   await p.close();
 }
 
-await test('paard afvinken', '&tab=1&tijd=ochtend', async (p) => {
-  await tik(p, p.getByRole('button', { name: 'Bella afvinken' }).first());
-  await p.screenshot({ path: 'schermen/10-afgevinkt.png' });
-  const ok = (await p.getByRole('button', { name: 'Bella is klaar, terugzetten' }).count()) > 0;
-  return ok ? 'OK' : 'vinkje niet gezet';
-});
-
 await test('vrije stal vullen', '&tab=1&tijd=ochtend', async (p) => {
   await p.mouse.wheel(0, 1300);
   await p.waitForTimeout(1200);

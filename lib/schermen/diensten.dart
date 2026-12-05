@@ -70,7 +70,7 @@ class _DienstenSchermState extends State<DienstenScherm> {
                                   ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: K.accent))
                                   : const Icon(Icons.sync_rounded, size: 14, color: K.accent),
                               const SizedBox(width: 6),
-                              Text('Google Agenda · $tijd', style: tekst(12.5, color: K.tekst, weight: FontWeight.w600)),
+                              Text('Google Agenda · $tijd${(Db.instellingen.value?.alleenLezen ?? true) ? ' · alleen lezen' : ''}', style: tekst(12.5, color: K.tekst, weight: FontWeight.w600)),
                             ]),
                           ),
                         );
@@ -153,8 +153,11 @@ class _DienstenSchermState extends State<DienstenScherm> {
                       ]),
                     ),
                     const SizedBox(height: 10),
-                    Text('Aanmelden zet je naam en je kleur direct op de afspraak in de gedeelde Google Agenda.',
-                        style: tekst(12, color: const Color(0xFF6B776E)).copyWith(height: 1.45)),
+                    Text(
+                        (Db.instellingen.value?.alleenLezen ?? true)
+                            ? 'De diensten komen uit de gedeelde Google Agenda. Aanmelden doe je voorlopig nog in Google Agenda zelf.'
+                            : 'Aanmelden zet je naam en je kleur direct op de afspraak in de gedeelde Google Agenda.',
+                        style: tekst(12, color: K.grijs).copyWith(height: 1.45)),
                   ],
                 ),
               ),
@@ -245,6 +248,9 @@ class _DienstRijState extends State<DienstRij> {
     Widget actie;
     if (_bezig) {
       actie = const SizedBox(width: 44, height: 44, child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2)));
+    } else if (Db.instellingen.value?.alleenLezen ?? true) {
+      // Leesstand: niets aan de agenda veranderen, dus geen knoppen
+      actie = const SizedBox.shrink();
     } else if (d.open) {
       actie = FilledButton(
         style: FilledButton.styleFrom(

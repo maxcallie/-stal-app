@@ -339,6 +339,7 @@ class _InstellingenState extends State<_Instellingen> {
   late final _agenda = TextEditingController(text: _inst?.agendaId);
   late final _buiten = TextEditingController(text: _inst?.woordenBuiten ?? 'buiten');
   late final _binnen = TextEditingController(text: _inst?.woordenBinnen ?? 'binnen');
+  late bool _alleenLezen = _inst?.alleenLezen ?? true;
   bool _bezig = false;
 
   @override
@@ -357,6 +358,7 @@ class _InstellingenState extends State<_Instellingen> {
         'agenda_id': _agenda.text.trim().isEmpty ? null : _agenda.text.trim(),
         'woorden_buiten': _buiten.text.trim(),
         'woorden_binnen': _binnen.text.trim(),
+        'agenda_alleen_lezen': _alleenLezen,
       });
       final r = await Db.agenda('sync', forceer: true);
       if (mounted) toonMelding(context, 'Opgeslagen · ${r['aantal'] ?? 0} diensten uit de agenda gehaald');
@@ -390,7 +392,20 @@ class _InstellingenState extends State<_Instellingen> {
         ),
         const SizedBox(height: 12),
         TextField(controller: _binnen, decoration: const InputDecoration(labelText: 'Titel bevat (binnenzetten)')),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _alleenLezen,
+          onChanged: (v) => setState(() => _alleenLezen = v),
+          title: Text('Agenda alleen lezen', style: tekst(15, weight: FontWeight.w700)),
+          subtitle: Text(
+            _alleenLezen
+                ? 'De app leest de diensten alleen. Er verandert niets in Google Agenda en aanmelden via de app staat uit.'
+                : 'Stalgenoten kunnen zich via de app aanmelden: hun naam en kleur komen dan in Google Agenda.',
+            style: tekst(12.5, color: K.grijs),
+          ),
+        ),
+        const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: _bezig ? null : _bewaarEnSync,
           icon: _bezig

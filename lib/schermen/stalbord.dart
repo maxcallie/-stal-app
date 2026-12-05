@@ -125,9 +125,9 @@ class _StalbordSchermState extends State<StalbordScherm> {
         stal: s,
         deken: _deken(p),
         voer: _voer(p),
-        klaar: _klaar(vinkjes, p),
+        klaar: false,
         middag: _middag,
-        onVink: () => _vink(p, !_klaar(vinkjes, p)),
+        onVink: null, // afvinken staat voorlopig uit
         onBewerk: admin ? () => bewerkStal(context, s, stallen, paarden) : null,
       );
     }
@@ -195,21 +195,8 @@ class _StalbordSchermState extends State<StalbordScherm> {
         Text(
           totaal == 0
               ? 'Nog geen paarden in een stal'
-              : '${_middag ? 'Middag' : 'Ochtend'} · $klaar van $totaal ${_middag ? 'binnen' : 'buiten'}',
+              : '${_middag ? 'Middag · binnenzetten' : 'Ochtend · buitenzetten'} · $totaal paarden',
           style: tekst(15, color: _SB.grijs, weight: FontWeight.w500),
-        ),
-        const SizedBox(height: 10),
-        Semantics(
-          label: '$klaar van $totaal klaar',
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: totaal == 0 ? 0 : klaar / totaal),
-              duration: const Duration(milliseconds: 400),
-              curve: Curves.easeOutCubic,
-              builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 12, backgroundColor: const Color(0x99FFFFFF), color: K.paneel),
-            ),
-          ),
         ),
         const SizedBox(height: 16),
         PilPaar(
@@ -226,7 +213,6 @@ class _StalbordSchermState extends State<StalbordScherm> {
             children: [
               for (final (f, label) in [
                 (_Filter.alles, 'Alles'),
-                (_Filter.teDoen, 'Nog te doen'),
                 (_Filter.deken, 'Deken nodig'),
                 (_Filter.letOp, 'Let op'),
               ])

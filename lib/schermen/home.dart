@@ -68,23 +68,22 @@ class HomeScherm extends StatelessWidget {
                 ]),
                 const SizedBox(height: 24),
                 // Groot getal: de ronde van nu
-                StreamBuilder<Set<String>>(
-                  stream: Db.vinkjes(),
-                  builder: (context, v) {
-                    final middag = nu.hour >= 13;
-                    final moment = middag ? 'middag' : 'ochtend';
-                    final inStal = paarden.where((x) => x.stalId != null).toList();
-                    final klaar = inStal.where((x) => (v.data ?? const {}).contains('$moment|${x.id}')).length;
+                StreamBuilder<List<Stal>>(
+                  stream: Db.stallen(),
+                  builder: (context, st) {
+                    final stallen = st.data ?? const <Stal>[];
+                    final ids = {for (final x in stallen) x.id};
+                    final bezet = paarden.where((x) => ids.contains(x.stalId)).length;
                     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${middag ? 'Middagronde' : 'Ochtendronde'} · ${toonDatum(nu)}', style: tekst(12.5, color: K.grijs, weight: FontWeight.w500)),
+                      Text(toonDatum(nu), style: tekst(12.5, color: K.grijs, weight: FontWeight.w500)),
                       const SizedBox(height: 4),
                       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        Text('$klaar', style: kop(52, weight: FontWeight.w700)),
-                        Text('/${inStal.length}', style: kop(52, color: const Color(0xFFA8A8A8))),
+                        Text('$bezet', style: kop(52, weight: FontWeight.w700)),
+                        Text('/${stallen.length}', style: kop(52, color: const Color(0xFFA8A8A8))),
                         const SizedBox(width: 10),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
-                          child: Text(middag ? 'binnen' : 'buiten', style: tekst(14, weight: FontWeight.w600, color: K.grijs)),
+                          child: Text('boxen bezet', style: tekst(14, weight: FontWeight.w600, color: K.grijs)),
                         ),
                       ]),
                     ]);
