@@ -24,6 +24,10 @@ const schermen = [
   ['03-stal-gekozen', '&tab=1&stal=1'],
   ['04-vrije-stal', '&tab=1&stal=4'],
   ['05-bewerken', '&tab=1&bewerk=1'],
+  ['02b-plattegrond-middag', '&tab=1&tijd=middag'],
+  ['02c-ingezoomd', '&tab=1&zoom=1.7&tijd=ochtend'],
+  ['02d-ingezoomd-meer', '&tab=1&zoom=2.4&tijd=ochtend'],
+  ['02e-3d', '&tab=1&weergave=3d'],
   ['06-diensten', '&tab=2'],
   ['07-beheer', '&tab=3'],
 ];
