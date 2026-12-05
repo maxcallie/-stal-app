@@ -76,6 +76,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   double? _gidsX, _gidsY; // hulplijnen (kaartcoördinaten)
   List<Stal> _laatsteStallen = const [];
   List<KaartElement> _laatsteElementen = const [];
+  List<Paard> _laatstePaarden = const [];
 
   @override
   void initState() {
@@ -198,6 +199,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
                   final perStal = {for (final p in paarden) if (p.stalId != null) p.stalId!: p};
                   final admin = Db.profiel.value?.isAdmin ?? false;
                   _laatsteStallen = stallen;
+                  _laatstePaarden = paarden;
                   _laatsteElementen = elementen;
                   Stal? gekozen;
                   Stal? bewerkStal;
@@ -606,7 +608,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     m.multiply(Matrix4.rotationZ(_draai));
 
     return LayoutBuilder(builder: (context, c) {
-      final schaal = math.min(c.maxWidth / (w * 1.2), c.maxHeight / h).clamp(0.25, 1.6);
+      final schaal = math.min(c.maxWidth / (w * 0.92), c.maxHeight / (h * 0.85)).clamp(0.25, 2.0);
       return GestureDetector(
         behavior: HitTestBehavior.translucent,
         onScaleStart: (_) => _zoomStart = _zoom,
@@ -874,7 +876,10 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
         vak,
         Offset(st.x, st.y),
         (n) => Db.werkStalBij(st.id, {'x': n.dx, 'y': n.dy}),
-        Container(
+        Semantics(
+          button: true,
+          label: 'Stal ${st.nummer}${paard == null ? ', vrij' : ', ${paard.naam}'}',
+          child: Container(
           foregroundDecoration: BoxDecoration(border: Border.all(color: const Color(0xFFB98A5E), width: 3), borderRadius: BorderRadius.circular(2)),
           child: _textuur(paard == null ? 'beton' : 'stro', schaal: 3, child: Stack(fit: StackFit.expand, children: [
             if (paard != null) Padding(padding: const EdgeInsets.all(8), child: CustomPaint(painter: _PaardVanBoven(paard.naam))),
@@ -888,7 +893,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
                     textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(9, color: const Color(0xFF3A2C14), weight: FontWeight.w700)),
               ),
           ])),
-        ),
+        )),
         vast: st.vergrendeld,
         schaal: schaal,
       ));
@@ -1185,6 +1190,12 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
             Text(meta, style: tekst(13, color: const Color(0xFF4F5E54))),
           ]),
         ),
+        if (Db.profiel.value?.isAdmin ?? false)
+          IconButton(
+            tooltip: 'Ander paard of stal leegmaken',
+            onPressed: () => _toewijzen(stal, paarden),
+            icon: const Icon(Icons.swap_horiz_rounded, color: K.groen),
+          ),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaardScherm(paardId: paard.id))),
@@ -1450,6 +1461,27 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       _kopBewerk('Stal ${s.nummer}${paard == null ? '' : ' · ${paard.naam}'}', Icons.door_sliding_outlined),
+      Material(
+        color: paard == null ? const Color(0xFFFFF2DA) : const Color(0xFFE6F2E3),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => _toewijzen(s, _laatstePaarden),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(children: [
+              if (paard != null) PaardAvatar(paard, grootte: 32) else const Icon(Icons.add_circle_outline_rounded, color: K.geelTekst),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(paard == null ? 'Paard in deze stal zetten' : '${paard.naam} staat hier',
+                    style: tekst(14, weight: FontWeight.w600, color: paard == null ? K.geelTekst : K.groenTekst)),
+              ),
+              Text(paard == null ? 'Kiezen' : 'Wijzigen', style: tekst(13, weight: FontWeight.w700, color: K.groen)),
+            ]),
+          ),
+        ),
+      ),
+      const SizedBox(height: 6),
       Row(children: [
         Text('Nummer', style: tekst(13, weight: FontWeight.w600)),
         const Spacer(),
@@ -1490,34 +1522,72 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     ]);
   }
 
+  /// Kies welk paard in deze stal staat. Paarden zonder stal staan bovenaan.
   Future<void> _toewijzen(Stal stal, List<Paard> paarden) async {
-    final keuze = await showModalBottomSheet<Paard>(
+    final nummers = {for (final s in _laatsteStallen) s.id: s.nummer};
+    final lijst = [...paarden]..sort((a, b) {
+        final aVrij = a.stalId == null || nummers[a.stalId] == null;
+        final bVrij = b.stalId == null || nummers[b.stalId] == null;
+        if (aVrij != bVrij) return aVrij ? -1 : 1;
+        return a.naam.compareTo(b.naam);
+      });
+    final huidig = paarden.where((p) => p.stalId == stal.id).firstOrNull;
+    final keuze = await showModalBottomSheet<Object>(
       context: context,
       showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Welk paard gaat naar stal ${stal.nummer}?', style: kop(18))),
-            if (paarden.isEmpty) Padding(padding: const EdgeInsets.all(20), child: Text('Er zijn nog geen paarden.', style: tekst(14, color: K.grijs))),
-            for (final p in paarden)
-              ListTile(
-                leading: PaardAvatar(p, grootte: 40),
-                title: Text(p.naam),
-                subtitle: Text(p.stalId == null ? 'Nog geen stal' : 'Verhuist uit zijn huidige stal'),
-                onTap: () => Navigator.pop(c, p),
-              ),
-          ],
+      isScrollControlled: true,
+      builder: (c) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.75),
+        child: SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Welk paard staat in stal ${stal.nummer}?', style: kop(18))),
+              if (lijst.isEmpty)
+                Padding(padding: const EdgeInsets.all(20), child: Text('Er zijn nog geen paarden. Voeg eerst een paard toe.', style: tekst(14, color: K.grijs))),
+              for (final p in lijst)
+                ListTile(
+                  leading: PaardAvatar(p, grootte: 40),
+                  title: Text(p.naam, style: tekst(15, weight: FontWeight.w600)),
+                  subtitle: Text(
+                    p.stalId == stal.id
+                        ? 'Staat hier nu'
+                        : (p.stalId == null || nummers[p.stalId] == null)
+                            ? 'Nog geen stal'
+                            : 'Staat nu in stal ${nummers[p.stalId]} en verhuist hierheen',
+                    style: tekst(13, color: p.stalId == stal.id ? K.accentDonker : K.grijs),
+                  ),
+                  trailing: p.stalId == stal.id ? const Icon(Icons.check_rounded, color: K.accentDonker) : null,
+                  onTap: () => Navigator.pop(c, p),
+                ),
+              if (huidig != null)
+                ListTile(
+                  leading: const CircleAvatar(backgroundColor: Color(0xFFFDEBDD), child: Icon(Icons.logout_rounded, color: K.oranje)),
+                  title: Text('${huidig.naam} uit deze stal halen', style: tekst(15, color: K.oranje, weight: FontWeight.w600)),
+                  onTap: () => Navigator.pop(c, 'leeg'),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );
     if (keuze == null) return;
     try {
-      await Db.zetPaardInStal(keuze.id, stal.id);
+      if (keuze == 'leeg' && huidig != null) {
+        await Db.zetPaardInStal(huidig.id, null);
+        if (mounted) toonMelding(context, '${huidig.naam} heeft nu geen stal');
+      } else if (keuze is Paard && keuze.stalId != stal.id) {
+        // Een stal heeft één paard: het paard dat er stond, krijgt geen stal
+        if (huidig != null) await Db.zetPaardInStal(huidig.id, null);
+        await Db.zetPaardInStal(keuze.id, stal.id);
+        if (mounted) toonMelding(context, '${keuze.naam} staat nu in stal ${stal.nummer}');
+      }
     } catch (e) {
-      if (mounted) toonMelding(context, 'Toewijzen mislukt: $e', fout: true);
+      if (mounted) toonMelding(context, 'Koppelen mislukt: $e', fout: true);
     }
   }
+
 }
 
 

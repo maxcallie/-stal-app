@@ -62,15 +62,42 @@ for (const [naam, q] of schermen) {
     await p.waitForTimeout(1500);
     await p.screenshot({ path: 'schermen/11-toewijzen-lijst.png' });
     const fleur = p.getByText('Fleur', { exact: true }).first();
-    await fleur.scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
-    await fleur.click({ timeout: 10000 });
+    const fv = await fleur.boundingBox({ timeout: 10000 });
+    await p.touchscreen.tap(fv.x + fv.width / 2, fv.y + fv.height / 2);
     await p.waitForTimeout(2500);
     await p.screenshot({ path: 'schermen/12-na-toewijzen.png' });
-    const ok = (await p.getByText('Stal 4 is vrij').count()) === 0;
+    const ok = (await p.getByText('Stal 4 is vrij').count()) === 0 && (await p.getByText('Fleur').count()) > 0;
     log.push('TEST paard toewijzen: ' + (ok ? 'OK' : 'stal nog vrij'));
   } catch (e) {
     log.push('TEST paard toewijzen FOUT: ' + e.message.split('\n')[0]);
     await p.screenshot({ path: 'schermen/12-fout.png' });
+  }
+  await p.close();
+}
+
+// Test 3: in de bewerkstand een stal kiezen en daar een paard in zetten
+{
+  const p = await open('&tab=1&bewerk=1');
+  try {
+    const stal = p.getByRole('button', { name: /^Stal 6/ }).first();
+    const sv = await stal.boundingBox({ timeout: 10000 }).catch(() => null);
+    if (sv) await p.touchscreen.tap(sv.x + sv.width / 2, sv.y + sv.height / 2);
+    await p.waitForTimeout(1200);
+    await p.screenshot({ path: 'schermen/13-bewerk-stal.png' });
+    const kies = p.getByText('Paard in deze stal zetten');
+    const kv = await kies.boundingBox({ timeout: 10000 });
+    await p.touchscreen.tap(kv.x + kv.width / 2, kv.y + kv.height / 2);
+    await p.waitForTimeout(1200);
+    const fleur = p.getByText('Fleur', { exact: true }).first();
+    const fv = await fleur.boundingBox({ timeout: 10000 });
+    await p.touchscreen.tap(fv.x + fv.width / 2, fv.y + fv.height / 2);
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: 'schermen/14-bewerk-na-koppelen.png' });
+    const ok = (await p.getByText('Fleur staat hier').count()) > 0;
+    log.push('TEST koppelen in bewerkstand: ' + (ok ? 'OK' : 'niet gelukt'));
+  } catch (e) {
+    log.push('TEST koppelen in bewerkstand FOUT: ' + e.message.split('\n')[0]);
+    await p.screenshot({ path: 'schermen/14-fout.png' });
   }
   await p.close();
 }
