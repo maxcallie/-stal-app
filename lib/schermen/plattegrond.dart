@@ -68,6 +68,10 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   static const _nul = 3000.0; // kaartcoördinaat 0,0 ligt midden op de tekenvloer
   final _tc = TransformationController();
   Size _beeld = Size.zero;
+  bool _snappen = true;
+  final _ruw = <String, Offset>{}; // plek zonder snappen, tijdens het slepen
+  Size? _ruwMaat; // maat zonder snappen, tijdens het vergroten
+  double? _gidsX, _gidsY; // hulplijnen (kaartcoördinaten)
   List<Stal> _laatsteStallen = const [];
   List<KaartElement> _laatsteElementen = const [];
 
@@ -205,11 +209,27 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
                           right: 16,
                           top: 120,
                           child: Glas(
-                            child: IconButton(
-                              tooltip: 'Alles in beeld',
-                              onPressed: _pasPassend,
-                              icon: const Icon(Icons.fit_screen_rounded, color: K.groen),
-                            ),
+                            padding: const EdgeInsets.all(4),
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              IconButton(
+                                tooltip: 'Alles in beeld',
+                                onPressed: _pasPassend,
+                                icon: const Icon(Icons.fit_screen_rounded, color: K.groen),
+                              ),
+                              Material(
+                                color: _snappen ? K.groen : Colors.transparent,
+                                shape: const CircleBorder(),
+                                child: IconButton(
+                                  tooltip: _snappen ? 'Snappen staat aan' : 'Snappen staat uit',
+                                  isSelected: _snappen,
+                                  onPressed: () {
+                                    setState(() => _snappen = !_snappen);
+                                    toonMelding(context, _snappen ? 'Snappen aan: onderdelen klikken aan elkaar vast' : 'Snappen uit: vrij verplaatsen');
+                                  },
+                                  icon: Icon(_snappen ? Icons.link_rounded : Icons.link_off_rounded, color: _snappen ? K.wit : K.groen),
+                                ),
+                              ),
+                            ]),
                           ),
                         ),
                       Positioned(
@@ -748,6 +768,61 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   }
 
 
+  // ---------------- Snappen ----------------
+  /// Randen en middens van alle andere onderdelen (behalve bomen), in kaartcoördinaten.
+  List<Rect> _andere(String id) => [
+        for (final s in _laatsteStallen)
+          if (s.id != id) _plek(s.id, s.x, s.y) & _grootte(s.id, s.breedte, s.diepte),
+        for (final e in _laatsteElementen)
+          if (e.id != id && e.soort != 'boom') _plek(e.id, e.x, e.y) & _grootte(e.id, e.breedte, e.diepte),
+      ];
+
+  /// Beste verschuiving (kleiner dan de drempel) om een van [eigen] op een van [doelen] te leggen.
+  (double, double?) _dichtste(List<double> eigen, List<double> doelen, double drempel) {
+    double? beste;
+    double? lijn;
+    for (final a in eigen) {
+      for (final b in doelen) {
+        final d = b - a;
+        if (d.abs() <= drempel && (beste == null || d.abs() < beste.abs())) {
+          beste = d;
+          lijn = b;
+        }
+      }
+    }
+    return (beste ?? 0, lijn);
+  }
+
+  /// Snapt een verschoven rechthoek aan de randen en middens van de andere onderdelen.
+  Offset _snapPlek(String id, Rect r) {
+    _gidsX = null;
+    _gidsY = null;
+    if (!_snappen) return r.topLeft;
+    final drempel = 10 / _tc.value.getMaxScaleOnAxis();
+    final andere = _andere(id);
+    final xs = [for (final o in andere) ...[o.left, o.right, o.center.dx]];
+    final ys = [for (final o in andere) ...[o.top, o.bottom, o.center.dy]];
+    final (dx, gx) = _dichtste([r.left, r.right, r.center.dx], xs, drempel);
+    final (dy, gy) = _dichtste([r.top, r.bottom, r.center.dy], ys, drempel);
+    _gidsX = gx;
+    _gidsY = gy;
+    return r.topLeft + Offset(dx, dy);
+  }
+
+  /// Snapt de rechter- en onderrand bij het vergroten.
+  Size _snapMaat(String id, Offset plek, Size m) {
+    _gidsX = null;
+    _gidsY = null;
+    if (!_snappen) return m;
+    final drempel = 10 / _tc.value.getMaxScaleOnAxis();
+    final andere = _andere(id);
+    final (dx, gx) = _dichtste([plek.dx + m.width], [for (final o in andere) ...[o.left, o.right]], drempel);
+    final (dy, gy) = _dichtste([plek.dy + m.height], [for (final o in andere) ...[o.top, o.bottom]], drempel);
+    _gidsX = gx;
+    _gidsY = gy;
+    return Size(m.width + dx, m.height + dy);
+  }
+
   // ---------------- Bewerkstand: plat bovenaanzicht ----------------
   Widget _editor(List<Stal> stallen, List<KaartElement> elementen, Map<String, Paard> perStal) {
     final schaal = _tc.value.getMaxScaleOnAxis();
@@ -811,12 +886,23 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
         width: greep,
         height: greep,
         child: GestureDetector(
+          onPanStart: (_) => _ruwMaat = _maat[selId] ?? sel.size,
           onPanUpdate: (det) => setState(() {
-            final huidig = _maat[selId] ?? sel.size;
+            final huidig = _ruwMaat ?? _maat[selId] ?? sel.size;
             final min = selIsStal ? 30.0 : 20.0;
-            _maat[selId] = Size((huidig.width + det.delta.dx).clamp(min, 1200.0), (huidig.height + det.delta.dy).clamp(min, 1200.0));
+            final ruw = Size((huidig.width + det.delta.dx).clamp(min, 1200.0), (huidig.height + det.delta.dy).clamp(min, 1200.0));
+            _ruwMaat = ruw;
+            final m = _snapMaat(selId, sel.topLeft - const Offset(_nul, _nul), ruw);
+            _maat[selId] = Size(math.max(min, m.width), math.max(min, m.height));
           }),
-          onPanEnd: (_) => _bewaarMaat(selId, selIsStal),
+          onPanEnd: (_) {
+            _ruwMaat = null;
+            setState(() {
+              _gidsX = null;
+              _gidsY = null;
+            });
+            _bewaarMaat(selId, selIsStal);
+          },
           child: Container(
             decoration: BoxDecoration(
               color: K.accent,
@@ -827,6 +913,27 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
             child: Icon(Icons.open_in_full_rounded, size: 16 / schaal, color: K.wit),
           ),
         ),
+      ));
+    }
+
+    // Hulplijnen tijdens het snappen
+    final dik = 1.5 / schaal;
+    if (_gidsX != null) {
+      overlay.add(Positioned(
+        left: _gidsX! + _nul - dik / 2,
+        top: 0,
+        width: dik,
+        height: _wereld,
+        child: const IgnorePointer(child: ColoredBox(color: Color(0xFFFFE066))),
+      ));
+    }
+    if (_gidsY != null) {
+      overlay.add(Positioned(
+        left: 0,
+        top: _gidsY! + _nul - dik / 2,
+        width: _wereld,
+        height: dik,
+        child: const IgnorePointer(child: ColoredBox(color: Color(0xFFFFE066))),
       ));
     }
 
@@ -863,16 +970,29 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
       rect: vak,
       child: GestureDetector(
         onTap: () => _kies(id),
-        onPanStart: (_) => _kies(id),
+        onPanStart: (_) {
+          _kies(id);
+          _ruw[id] = _verplaatst[id] ?? origineel;
+        },
         onPanUpdate: (det) => setState(() {
-          final huidig = _verplaatst[id] ?? origineel;
-          _verplaatst[id] = huidig + det.delta;
+          final ruw = (_ruw[id] ?? _verplaatst[id] ?? origineel) + det.delta;
+          _ruw[id] = ruw;
+          _verplaatst[id] = _snapPlek(id, ruw & vak.size);
         }),
         onPanEnd: (_) async {
           final p = _verplaatst[id];
+          _ruw.remove(id);
           if (p == null) return;
-          final gesnapt = Offset((p.dx / 2).roundToDouble() * 2, (p.dy / 2).roundToDouble() * 2);
-          setState(() => _verplaatst[id] = gesnapt);
+          // Vastgeklikt: precies houden. Anders afronden op 2.
+          final gesnapt = Offset(
+            _gidsX != null ? p.dx : (p.dx / 2).roundToDouble() * 2,
+            _gidsY != null ? p.dy : (p.dy / 2).roundToDouble() * 2,
+          );
+          setState(() {
+            _verplaatst[id] = gesnapt;
+            _gidsX = null;
+            _gidsY = null;
+          });
           try {
             await opslaan(gesnapt);
           } catch (e) {
