@@ -270,12 +270,12 @@ class Db {
       DemoData.stallen.value = [...DemoData.stallen.value, s]..sort((a, b) => a.nummer.compareTo(b.nummer));
       return s.id;
     }
-    final rij = await sb
+    final res = await sb
         .from('stallen')
         .insert({'nummer': nummer, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte, 'rij': rij})
         .select('id')
         .single();
-    return rij['id'] as String;
+    return res['id'] as String;
   }
 
   static Future<void> verwijderStal(String id) async {
