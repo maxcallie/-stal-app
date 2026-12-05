@@ -32,7 +32,7 @@ const _soorten = [
 ];
 
 /// Grasgroen: de achtergrond van het hele scherm, zodat de kaart naadloos doorloopt.
-const _gras = Color(0xFF7AA656);
+const _gras = Color(0xFF7EAA5A);
 
 _Soort _soortVan(String code) => _soorten.firstWhere((s) => s.code == code, orElse: () => _soorten[1]);
 

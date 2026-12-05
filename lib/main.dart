@@ -65,10 +65,11 @@ class _AuthPoortState extends State<AuthPoort> {
   void initState() {
     super.initState();
     _sub = sb.auth.onAuthStateChange.listen((_) => _herlaad());
-    _herlaad();
+    if (!isDemo) _herlaad();
   }
 
   Future<void> _herlaad() async {
+    if (isDemo) return;
     if (sb.auth.currentSession != null) {
       try {
         await Db.laadProfiel();
