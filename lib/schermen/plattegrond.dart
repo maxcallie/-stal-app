@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,8 +9,30 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'paard.dart';
 
+/// Soorten kaartonderdelen die een beheerder kan toevoegen.
+class _Soort {
+  final String code, label;
+  final String? naam;
+  final IconData icoon;
+  final Size maat;
+  const _Soort(this.code, this.label, this.naam, this.icoon, this.maat);
+}
+
+const _soorten = [
+  _Soort('stal', 'Stal', null, Icons.door_sliding_outlined, Size(56, 70)),
+  _Soort('weide', 'Weide', 'Weide', Icons.grass_rounded, Size(180, 120)),
+  _Soort('paddock', 'Paddock', 'Paddock', Icons.crop_square_rounded, Size(110, 110)),
+  _Soort('bak', 'Rijbak', 'Rijbak', Icons.sports_score_outlined, Size(180, 84)),
+  _Soort('ruimte', 'Ruimte', 'Voerkamer', Icons.inventory_2_outlined, Size(80, 44)),
+  _Soort('schuur', 'Schuur', 'Schuur', Icons.warehouse_outlined, Size(310, 206)),
+  _Soort('gangpad', 'Gangpad', 'Gangpad', Icons.horizontal_rule_rounded, Size(290, 36)),
+  _Soort('boom', 'Boom', null, Icons.park_outlined, Size(34, 34)),
+];
+
+_Soort _soortVan(String code) => _soorten.firstWhere((s) => s.code == code, orElse: () => _soorten[1]);
+
 /// 3D-plattegrond van de stal. Slepen draait de kaart, knijpen zoomt.
-/// Beheerders kunnen in de bewerkstand stallen en weides verschuiven, toevoegen en verwijderen.
+/// Beheerders bouwen in de bewerkstand de hele kaart: stallen, weides, rijbak, ruimtes, bomen.
 class PlattegrondScherm extends StatefulWidget {
   const PlattegrondScherm({super.key});
   @override
@@ -28,10 +51,14 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   late final AnimationController _anim;
   double _vanDraai = 0, _naarDraai = 0, _vanKant = 0, _naarKant = 0;
 
-  String? _gekozenStal;
+  String? _gekozenStal; // bekijkstand
   bool _bewerken = false;
+  String? _bewerkId; // bewerkstand: geselecteerd onderdeel
   final _verplaatst = <String, Offset>{};
-  List<KaartElement> _elementen = [];
+  final _maat = <String, Size>{};
+  final _naamVeld = TextEditingController();
+  Timer? _naamTimer;
+  Rect? _grenzen; // bewerkstand: kaartgrenzen groeien alleen, zodat niets verspringt tijdens het slepen
 
   @override
   void initState() {
@@ -44,19 +71,13 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
           _kanteling = _vanKant + (_naarKant - _vanKant) * t;
         });
       });
-    _laadElementen();
-  }
-
-  Future<void> _laadElementen() async {
-    try {
-      final e = await Db.kaartElementen();
-      if (mounted) setState(() => _elementen = e);
-    } catch (_) {}
   }
 
   @override
   void dispose() {
     _anim.dispose();
+    _naamVeld.dispose();
+    _naamTimer?.cancel();
     super.dispose();
   }
 
@@ -71,7 +92,11 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   bool get _plat => _kanteling < 0.05;
 
   void _wisselBewerken() {
-    setState(() => _bewerken = !_bewerken);
+    setState(() {
+      _bewerken = !_bewerken;
+      _bewerkId = null;
+      _grenzen = null;
+    });
     if (_bewerken) {
       _animeer(0, 0);
     } else {
@@ -86,101 +111,136 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     return -math.sin(_kanteling) * y1 + math.cos(_kanteling) * z;
   }
 
-  Offset _plek(String id, double x, double y) => _verplaatst[id] ?? Offset(x, y);
+  /// Plaats en maat, met lokale wijzigingen die nog onderweg zijn naar de database.
+  /// Zodra de database dezelfde waarde heeft, vervalt de lokale wijziging.
+  Offset _plek(String id, double x, double y) {
+    final lokaal = _verplaatst[id];
+    if (lokaal != null && (lokaal.dx - x).abs() < 0.5 && (lokaal.dy - y).abs() < 0.5) _verplaatst.remove(id);
+    return _verplaatst[id] ?? Offset(x, y);
+  }
+
+  Size _grootte(String id, double w, double d) {
+    final lokaal = _maat[id];
+    if (lokaal != null && (lokaal.width - w).abs() < 0.5 && (lokaal.height - d).abs() < 0.5) _maat.remove(id);
+    return _maat[id] ?? Size(w, d);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Container(
       color: K.weide,
-      child: StreamBuilder<List<Stal>>(
-        stream: Db.stallen(),
-        builder: (context, stalSnap) {
-          final stallen = stalSnap.data ?? const <Stal>[];
-          return StreamBuilder<List<Paard>>(
-            stream: Db.paarden(),
-            builder: (context, paardSnap) {
-              final paarden = paardSnap.data ?? const <Paard>[];
-              final perStal = {for (final p in paarden) if (p.stalId != null) p.stalId!: p};
-              final admin = Db.profiel.value?.isAdmin ?? false;
-              Stal? gekozen;
-              for (final s in stallen) {
-                if (s.id == _gekozenStal) gekozen = s;
-              }
+      child: StreamBuilder<List<KaartElement>>(
+        stream: Db.elementen(),
+        builder: (context, elSnap) {
+          final elementen = elSnap.data ?? const <KaartElement>[];
+          return StreamBuilder<List<Stal>>(
+            stream: Db.stallen(),
+            builder: (context, stalSnap) {
+              final stallen = stalSnap.data ?? const <Stal>[];
+              return StreamBuilder<List<Paard>>(
+                stream: Db.paarden(),
+                builder: (context, paardSnap) {
+                  final paarden = paardSnap.data ?? const <Paard>[];
+                  final perStal = {for (final p in paarden) if (p.stalId != null) p.stalId!: p};
+                  final admin = Db.profiel.value?.isAdmin ?? false;
+                  Stal? gekozen;
+                  Stal? bewerkStal;
+                  KaartElement? bewerkElement;
+                  for (final s in stallen) {
+                    if (s.id == _gekozenStal) gekozen = s;
+                    if (s.id == _bewerkId) bewerkStal = s;
+                  }
+                  for (final e in elementen) {
+                    if (e.id == _bewerkId) bewerkElement = e;
+                  }
 
-              return Stack(
-                children: [
-                  Positioned(left: 0, right: 0, top: 60, bottom: 230, child: _scene(stallen, perStal)),
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    top: 44,
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Glas(
-                        radius: BorderRadius.circular(22),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${Db.instellingen.value?.stalNaam ?? 'Stal'} · ${perStal.length} van ${stallen.length} bezet',
-                              style: tekst(12, color: const Color(0xFF3E4C42), weight: FontWeight.w500)),
-                          Text(_bewerken ? 'Plattegrond bewerken' : 'Plattegrond', style: kop(22)),
-                        ]),
-                      ),
-                      const Spacer(),
-                      if (admin)
-                        Glas(
-                          child: IconButton(
-                            tooltip: _bewerken ? 'Klaar met bewerken' : 'Plattegrond bewerken',
-                            onPressed: _wisselBewerken,
-                            icon: Icon(_bewerken ? Icons.check_rounded : Icons.edit_outlined, color: K.groen),
-                          ),
-                        ),
-                    ]),
-                  ),
-                  if (!_bewerken)
-                    Positioned(
-                      right: 16,
-                      bottom: 250,
-                      child: Glas(
-                        padding: const EdgeInsets.all(4),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          IconButton(
-                            tooltip: 'Draai links',
-                            onPressed: () => _animeer(_draai - math.pi / 4, _plat ? _standaardKanteling : _kanteling),
-                            icon: const Icon(Icons.rotate_left_rounded, color: K.groen),
-                          ),
-                          IconButton(
-                            tooltip: 'Draai rechts',
-                            onPressed: () => _animeer(_draai + math.pi / 4, _plat ? _standaardKanteling : _kanteling),
-                            icon: const Icon(Icons.rotate_right_rounded, color: K.groen),
-                          ),
-                          Material(
-                            color: K.groen,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: () => _plat ? _animeer(_standaardDraai, _standaardKanteling) : _animeer(0, 0),
-                              child: SizedBox(
-                                width: 44,
-                                height: 44,
-                                child: Center(child: Text(_plat ? '3D' : '2D', style: tekst(13, color: K.wit, weight: FontWeight.w700))),
-                              ),
+                  return Stack(
+                    children: [
+                      Positioned(left: 0, right: 0, top: 60, bottom: _bewerken ? 300 : 230, child: _scene(stallen, elementen, perStal)),
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        top: 44,
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Flexible(
+                            child: Glas(
+                              radius: BorderRadius.circular(22),
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text('${Db.instellingen.value?.stalNaam ?? 'Stal'} · ${perStal.length} van ${stallen.length} bezet',
+                                    style: tekst(12, color: const Color(0xFF3E4C42), weight: FontWeight.w500)),
+                                Text(_bewerken ? 'Kaart bewerken' : 'Plattegrond', style: kop(22)),
+                              ]),
                             ),
                           ),
+                          const Spacer(),
+                          if (admin)
+                            Glas(
+                              child: IconButton(
+                                tooltip: _bewerken ? 'Klaar met bewerken' : 'Kaart bewerken',
+                                onPressed: _wisselBewerken,
+                                icon: Icon(_bewerken ? Icons.check_rounded : Icons.edit_outlined, color: K.groen),
+                              ),
+                            ),
                         ]),
                       ),
-                    ),
-                  Positioned(
-                    left: 10,
-                    right: 10,
-                    bottom: 10,
-                    child: Glas(
-                      radius: BorderRadius.circular(30),
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 100),
-                      child: _bewerken
-                          ? _bewerkPaneel(stallen)
-                          : _infoPaneel(gekozen, gekozen == null ? null : perStal[gekozen.id], paarden),
-                    ),
-                  ),
-                ],
+                      if (!_bewerken)
+                        Positioned(
+                          right: 16,
+                          bottom: 250,
+                          child: Glas(
+                            padding: const EdgeInsets.all(4),
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              IconButton(
+                                tooltip: 'Draai links',
+                                onPressed: () => _animeer(_draai - math.pi / 4, _plat ? _standaardKanteling : _kanteling),
+                                icon: const Icon(Icons.rotate_left_rounded, color: K.groen),
+                              ),
+                              IconButton(
+                                tooltip: 'Draai rechts',
+                                onPressed: () => _animeer(_draai + math.pi / 4, _plat ? _standaardKanteling : _kanteling),
+                                icon: const Icon(Icons.rotate_right_rounded, color: K.groen),
+                              ),
+                              Material(
+                                color: K.groen,
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () => _plat ? _animeer(_standaardDraai, _standaardKanteling) : _animeer(0, 0),
+                                  child: SizedBox(
+                                    width: 44,
+                                    height: 44,
+                                    child: Center(child: Text(_plat ? '3D' : '2D', style: tekst(13, color: K.wit, weight: FontWeight.w700))),
+                                  ),
+                                ),
+                              ),
+                            ]),
+                          ),
+                        ),
+                      Positioned(
+                        left: 10,
+                        right: 10,
+                        bottom: 10,
+                        child: Glas(
+                          radius: BorderRadius.circular(30),
+                          padding: const EdgeInsets.fromLTRB(18, 12, 18, 100),
+                          child: AnimatedSize(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.bottomCenter,
+                            child: !_bewerken
+                                ? _infoPaneel(gekozen, gekozen == null ? null : perStal[gekozen.id], paarden)
+                                : (bewerkStal != null
+                                    ? _stalBewerken(bewerkStal, stallen, perStal[bewerkStal.id])
+                                    : bewerkElement != null
+                                        ? _elementBewerken(bewerkElement)
+                                        : _toevoegPaneel(stallen, elementen)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               );
             },
           );
@@ -190,23 +250,21 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   }
 
   // ---------------- De 3D-scène ----------------
-  Widget _scene(List<Stal> stallen, Map<String, Paard> perStal) {
-    const marge = 44.0;
+  Widget _scene(List<Stal> stallen, List<KaartElement> elementen, Map<String, Paard> perStal) {
+    final marge = _bewerken ? 70.0 : 40.0;
     var minX = double.infinity, minY = double.infinity, maxX = -double.infinity, maxY = -double.infinity;
-    void neem(double x, double y, double w, double d) {
-      minX = math.min(minX, x);
-      minY = math.min(minY, y);
-      maxX = math.max(maxX, x + w);
-      maxY = math.max(maxY, y + d);
+    void neem(Offset p, Size m) {
+      minX = math.min(minX, p.dx);
+      minY = math.min(minY, p.dy);
+      maxX = math.max(maxX, p.dx + m.width);
+      maxY = math.max(maxY, p.dy + m.height);
     }
 
     for (final s in stallen) {
-      final p = _plek(s.id, s.x, s.y);
-      neem(p.dx, p.dy, s.breedte, s.diepte);
+      neem(_plek(s.id, s.x, s.y), _grootte(s.id, s.breedte, s.diepte));
     }
-    for (final e in _elementen.where((e) => e.soort != 'boom')) {
-      final p = _plek(e.id, e.x, e.y);
-      neem(p.dx, p.dy, e.breedte, e.diepte);
+    for (final e in elementen) {
+      neem(_plek(e.id, e.x, e.y), _grootte(e.id, e.breedte, e.diepte));
     }
     if (minX == double.infinity) {
       minX = 0;
@@ -214,53 +272,75 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
       maxX = 300;
       maxY = 300;
     }
+    if (_bewerken) {
+      final r = Rect.fromLTRB(minX, minY, maxX, maxY).expandToInclude(_grenzen ?? Rect.fromLTRB(minX, minY, maxX, maxY));
+      _grenzen = r;
+      minX = r.left;
+      minY = r.top;
+      maxX = r.right;
+      maxY = r.bottom;
+    }
     final ox = marge - minX, oy = marge - minY;
     final w = maxX - minX + marge * 2, h = maxY - minY + marge * 2;
     final cx = w / 2, cy = h / 2;
 
     final vloeren = <Widget>[];
     final vlakken = <(double, Widget)>[];
+    Rect? selectie;
 
-    // Elementen (schuur, gangpad, weide, paddock, ruimte)
-    const volgorde = ['schuur', 'weide', 'paddock', 'ruimte', 'gangpad'];
-    final elementen = [..._elementen.where((e) => e.soort != 'boom')]
-      ..sort((a, b) => volgorde.indexOf(a.soort).compareTo(volgorde.indexOf(b.soort)));
-    for (final e in elementen) {
+    // Kaartonderdelen, van onder naar boven
+    const volgorde = ['schuur', 'weide', 'bak', 'paddock', 'ruimte', 'gangpad', 'boom'];
+    final gesorteerd = [...elementen]..sort((a, b) => volgorde.indexOf(a.soort).compareTo(volgorde.indexOf(b.soort)));
+    for (final e in gesorteerd) {
       final p = _plek(e.id, e.x, e.y);
+      final m = _grootte(e.id, e.breedte, e.diepte);
       final x = p.dx + ox, y = p.dy + oy;
+      if (e.id == _bewerkId) selectie = Rect.fromLTWH(x, y, m.width, m.height);
       vloeren.add(_sleepbaar(
         id: e.id,
         x: x,
         y: y,
-        w: e.breedte,
-        d: e.diepte,
+        w: m.width,
+        d: m.height,
         origineel: Offset(e.x, e.y),
-        opslaan: (n) => Db.verplaatsElement(e.id, n.dx, n.dy),
+        opslaan: (n) => Db.werkElementBij(e.id, {'x': n.dx, 'y': n.dy}),
         child: _elementVloer(e),
       ));
-      if (e.soort == 'schuur') {
-        _muren(vlakken, x, y, e.breedte, e.diepte, 46, cx, cy,
-            achter: const Color(0xFFB4533C), links: const Color(0xFF96432F), voor: null, rechts: null);
-      } else if (e.soort == 'weide' || e.soort == 'paddock') {
-        _muren(vlakken, x, y, e.breedte, e.diepte, 11, cx, cy, hek: true);
+      switch (e.soort) {
+        case 'schuur':
+          _muren(vlakken, x, y, m.width, m.height, 46, cx, cy, achter: const Color(0xFFB4533C), links: const Color(0xFF96432F));
+        case 'weide':
+        case 'paddock':
+        case 'bak':
+          _muren(vlakken, x, y, m.width, m.height, e.soort == 'bak' ? 9 : 11, cx, cy, hek: true);
+        case 'ruimte':
+          _muren(vlakken, x, y, m.width, m.height, 22, cx, cy,
+              achter: const Color(0xFFD9CBB0), links: const Color(0xFFC9B999), voor: const Color(0xFFE8DCC4), rechts: const Color(0xFFD2C3A6));
+        case 'boom':
+          final d = m.width;
+          vlakken.add((
+            _diepte(x + m.width / 2, y + m.height / 2, -d, cx, cy),
+            _bord(x + m.width / 2, y + m.height / 2, 0, d, d * 1.6, _Boom(d)),
+          ));
       }
     }
 
     // Stallen
     for (final s in stallen) {
       final p = _plek(s.id, s.x, s.y);
+      final m = _grootte(s.id, s.breedte, s.diepte);
       final x = p.dx + ox, y = p.dy + oy;
       final paard = perStal[s.id];
-      final gekozen = s.id == _gekozenStal;
+      final gekozen = !_bewerken && s.id == _gekozenStal;
+      if (s.id == _bewerkId) selectie = Rect.fromLTWH(x, y, m.width, m.height);
       vloeren.add(_sleepbaar(
         id: s.id,
         x: x,
         y: y,
-        w: s.breedte,
-        d: s.diepte,
+        w: m.width,
+        d: m.height,
         origineel: Offset(s.x, s.y),
-        opslaan: (n) => Db.verplaatsStal(s.id, n.dx, n.dy),
-        lang: () => _verwijderStal(s, paard),
+        opslaan: (n) => Db.werkStalBij(s.id, {'x': n.dx, 'y': n.dy}),
         tik: () => setState(() => _gekozenStal = s.id),
         child: Semantics(
           button: true,
@@ -276,7 +356,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
             alignment: Alignment.topLeft,
             child: Stack(children: [
               Text('${s.nummer}', style: tekst(10, color: const Color(0xFF5E4A2A), weight: FontWeight.w700)),
-              if (paard == null)
+              if (paard == null && !_bewerken)
                 Center(
                   child: Container(
                     width: 24,
@@ -285,35 +365,67 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
                     child: const Icon(Icons.add, size: 16, color: Color(0xFF6E5C3A)),
                   ),
                 ),
+              if (_bewerken && paard != null)
+                Center(child: Text(paard.naam, style: tekst(10, color: const Color(0xFF5E4A2A), weight: FontWeight.w700), overflow: TextOverflow.ellipsis)),
             ]),
           ),
         ),
       ));
-      _muren(vlakken, x, y, s.breedte, s.diepte, 16, cx, cy,
+      _muren(vlakken, x, y, m.width, m.height, 16, cx, cy,
           achter: const Color(0xFF7A5233), voor: const Color(0xFFB07E52), links: const Color(0xFF8C5E3A), rechts: const Color(0xFF9C6B44));
 
-      if (paard != null) {
+      if (paard != null && !_bewerken) {
         final hoogte = gekozen ? 34.0 : 24.0;
         vlakken.add((
-          _diepte(x + s.breedte / 2, y + s.diepte / 2, -hoogte - 40, cx, cy),
-          _bord(x + s.breedte / 2, y + s.diepte / 2, hoogte, 84, 76, _speld(paard, gekozen)),
+          _diepte(x + m.width / 2, y + m.height / 2, -hoogte - 40, cx, cy),
+          _bord(x + m.width / 2, y + m.height / 2, hoogte, 84, 76, _speld(paard, gekozen)),
         ));
       }
     }
 
-    // Bomen rondom
-    for (final b in [Offset(14, h * 0.42), Offset(14, h * 0.82), Offset(w - 14, 34), Offset(w - 14, h * 0.7)]) {
-      vloeren.add(Positioned(
-        left: b.dx - 17,
-        top: b.dy - 7,
-        width: 34,
-        height: 14,
-        child: const IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(color: Color(0x471E3C1E), borderRadius: BorderRadius.all(Radius.circular(99))))),
-      ));
-      vlakken.add((_diepte(b.dx, b.dy, -30, cx, cy), _bord(b.dx, b.dy, 0, 34, 54, const _Boom())));
-    }
-
     vlakken.sort((a, b) => b.$1.compareTo(a.$1));
+
+    // Selectierand met hoekgreep om de maat te veranderen (bewerkstand)
+    final overlay = <Widget>[];
+    final sel = selectie;
+    final selId = _bewerkId;
+    if (_bewerken && sel != null && selId != null) {
+      final isStal = stallen.any((s) => s.id == selId);
+      overlay.add(Positioned.fromRect(
+        rect: sel.inflate(3),
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(border: Border.all(color: K.accent, width: 3), borderRadius: BorderRadius.circular(6)),
+          ),
+        ),
+      ));
+      overlay.add(Positioned(
+        left: sel.right - 18,
+        top: sel.bottom - 18,
+        width: 36,
+        height: 36,
+        child: GestureDetector(
+          onPanUpdate: (det) => setState(() {
+            final huidig = _maat[selId] ?? sel.size;
+            final min = isStal ? 30.0 : 20.0;
+            _maat[selId] = Size(
+              (huidig.width + det.delta.dx).clamp(min, 800.0),
+              (huidig.height + det.delta.dy).clamp(min, 800.0),
+            );
+          }),
+          onPanEnd: (_) => _bewaarMaat(selId, isStal),
+          child: Container(
+            decoration: BoxDecoration(
+              color: K.wit,
+              shape: BoxShape.circle,
+              border: Border.all(color: K.accent, width: 3),
+              boxShadow: const [BoxShadow(color: Color(0x33172318), blurRadius: 6)],
+            ),
+            child: const Icon(Icons.open_in_full_rounded, size: 16, color: K.accentDonker),
+          ),
+        ),
+      ));
+    }
 
     final m = Matrix4.identity()..setEntry(3, 2, 0.0011);
     m.multiply(Matrix4.diagonal3Values(_zoom, _zoom, _zoom));
@@ -321,10 +433,11 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     m.multiply(Matrix4.rotationZ(_draai));
 
     return LayoutBuilder(builder: (context, c) {
-      // Pas de kaart passend in het scherm
-      final schaal = math.min(c.maxWidth / (w * 1.25), c.maxHeight / (h * 1.0)).clamp(0.3, 1.6);
+      final factor = _bewerken ? 1.05 : 1.25;
+      final schaal = math.min(c.maxWidth / (w * factor), c.maxHeight / h).clamp(0.25, 1.6);
       return GestureDetector(
         behavior: HitTestBehavior.translucent,
+        onTap: _bewerken ? () => setState(() => _bewerkId = null) : null,
         onScaleStart: _bewerken ? null : (_) => _zoomStart = _zoom,
         onScaleUpdate: _bewerken
             ? null
@@ -353,6 +466,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
                 child: Stack(clipBehavior: Clip.none, children: [
                   ...vloeren,
                   for (final v in vlakken) v.$2,
+                  ...overlay,
                 ]),
               ),
             ),
@@ -362,7 +476,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     });
   }
 
-  /// Een vloerdeel dat je kunt aantikken en (in de bewerkstand) verslepen.
+  /// Een vloerdeel: tikken kiest het, in de bewerkstand kun je het verslepen.
   Widget _sleepbaar({
     required String id,
     required double x,
@@ -373,7 +487,6 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     required Future<void> Function(Offset nieuw) opslaan,
     required Widget child,
     VoidCallback? tik,
-    VoidCallback? lang,
   }) {
     return Positioned(
       left: x,
@@ -381,8 +494,8 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
       width: w,
       height: d,
       child: GestureDetector(
-        onTap: _bewerken ? null : tik,
-        onLongPress: _bewerken ? lang : null,
+        onTap: _bewerken ? () => _kies(id) : tik,
+        onPanStart: _bewerken ? (_) => _kies(id) : null,
         onPanUpdate: _bewerken
             ? (det) => setState(() {
                   final huidig = _verplaatst[id] ?? origineel;
@@ -394,13 +507,15 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
                 final p = _verplaatst[id];
                 if (p == null) return;
                 final gesnapt = Offset((p.dx / 2).roundToDouble() * 2, (p.dy / 2).roundToDouble() * 2);
+                setState(() => _verplaatst[id] = gesnapt);
                 try {
                   await opslaan(gesnapt);
                 } catch (e) {
-                  if (mounted) toonMelding(context, 'Opslaan mislukt: $e', fout: true);
+                  if (mounted) {
+                    toonMelding(context, 'Opslaan mislukt: $e', fout: true);
+                    setState(() => _verplaatst.remove(id));
+                  }
                 }
-                if (id.isNotEmpty) await _laadElementen();
-                if (mounted) setState(() => _verplaatst.remove(id));
               }
             : null,
         child: child,
@@ -408,23 +523,74 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     );
   }
 
+  void _kies(String id) {
+    if (_bewerkId == id) return;
+    _naamTimer?.cancel();
+    _naamVeld.text = '';
+    setState(() => _bewerkId = id);
+  }
+
+  Future<void> _bewaarMaat(String id, bool isStal) async {
+    final m = _maat[id];
+    if (m == null) return;
+    final rond = Size(m.width.roundToDouble(), m.height.roundToDouble());
+    setState(() => _maat[id] = rond);
+    final velden = {'breedte': rond.width, 'diepte': rond.height};
+    try {
+      if (isStal) {
+        await Db.werkStalBij(id, velden);
+      } else {
+        await Db.werkElementBij(id, velden);
+      }
+    } catch (e) {
+      if (mounted) {
+        toonMelding(context, 'Opslaan mislukt: $e', fout: true);
+        setState(() => _maat.remove(id));
+      }
+    }
+  }
+
   Widget _elementVloer(KaartElement e) {
+    final naam = e.naam ?? '';
     switch (e.soort) {
       case 'schuur':
         return DecoratedBox(decoration: BoxDecoration(color: const Color(0xFFD8D2C4), borderRadius: BorderRadius.circular(6)));
       case 'gangpad':
-        return Center(child: Text((e.naam ?? 'Gangpad').toUpperCase(), style: tekst(11, color: const Color(0xFF8E8676), weight: FontWeight.w700).copyWith(letterSpacing: 3)));
+        return Container(
+          decoration: BoxDecoration(color: const Color(0xFFCFC8B8), borderRadius: BorderRadius.circular(4)),
+          alignment: Alignment.center,
+          child: Text(naam.toUpperCase(),
+              style: tekst(11, color: const Color(0xFF7E7666), weight: FontWeight.w700).copyWith(letterSpacing: 3), overflow: TextOverflow.ellipsis),
+        );
       case 'paddock':
         return Container(
           decoration: BoxDecoration(color: const Color(0xFFCDB98E), borderRadius: BorderRadius.circular(6)),
           alignment: Alignment.center,
-          child: Text(e.naam ?? 'Paddock', style: tekst(13, color: const Color(0xFF6B5530), weight: FontWeight.w700)),
+          child: Text(naam, style: tekst(13, color: const Color(0xFF5E4A26), weight: FontWeight.w700), overflow: TextOverflow.ellipsis),
+        );
+      case 'bak':
+        return Container(
+          decoration: BoxDecoration(color: const Color(0xFFE6D3A8), borderRadius: BorderRadius.circular(4)),
+          child: Stack(children: [
+            const Positioned(left: 6, top: 0, bottom: 0, child: Center(child: Text('A', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF7A5F30))))),
+            const Positioned(right: 6, top: 0, bottom: 0, child: Center(child: Text('C', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF7A5F30))))),
+            Center(child: Container(height: 1.5, margin: const EdgeInsets.symmetric(horizontal: 22), color: const Color(0x80FFFFFF))),
+            Center(child: Text(naam, style: tekst(13, color: const Color(0xFF5E4A26), weight: FontWeight.w700), overflow: TextOverflow.ellipsis)),
+          ]),
         );
       case 'ruimte':
         return Container(
-          decoration: BoxDecoration(color: const Color(0xFFF1EDE4), borderRadius: BorderRadius.circular(6)),
+          decoration: BoxDecoration(color: const Color(0xFFF1EDE4), borderRadius: BorderRadius.circular(4)),
           alignment: Alignment.center,
-          child: Text(e.naam ?? 'Ruimte', style: tekst(12, color: const Color(0xFF6B5A3A), weight: FontWeight.w600)),
+          child: Text(naam, style: tekst(11, color: const Color(0xFF6B5A3A), weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+        );
+      case 'boom':
+        return Center(
+          child: FractionallySizedBox(
+            widthFactor: 1,
+            heightFactor: 0.42,
+            child: DecoratedBox(decoration: BoxDecoration(color: const Color(0x471E3C1E), borderRadius: BorderRadius.circular(99))),
+          ),
         );
       default: // weide
         return Container(
@@ -439,7 +605,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
             ),
           ),
           alignment: Alignment.center,
-          child: Text(e.naam ?? 'Weide', style: tekst(13, color: const Color(0xFF2F5A2A), weight: FontWeight.w700)),
+          child: Text(naam, style: tekst(13, color: const Color(0xFF244A20), weight: FontWeight.w700), overflow: TextOverflow.ellipsis),
         );
     }
   }
@@ -448,35 +614,49 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   void _muren(List<(double, Widget)> vlakken, double x, double y, double w, double d, double hoogte, double cx, double cy,
       {Color? achter, Color? voor, Color? links, Color? rechts, bool hek = false}) {
     Widget vlak(Color? kleur, {required bool horizontaal}) => IgnorePointer(
-          child: hek
-              ? CustomPaint(painter: _Hek(horizontaal: horizontaal))
-              : DecoratedBox(decoration: BoxDecoration(color: kleur)),
+          child: hek ? CustomPaint(painter: _Hek(horizontaal: horizontaal)) : DecoratedBox(decoration: BoxDecoration(color: kleur)),
         );
     if (achter != null || hek) {
       vlakken.add((
         _diepte(x + w / 2, y, -hoogte / 2, cx, cy),
-        Positioned(left: x, top: y, width: w, height: hoogte,
+        Positioned(
+            left: x,
+            top: y,
+            width: w,
+            height: hoogte,
             child: Transform(alignment: Alignment.topCenter, transform: Matrix4.rotationX(-math.pi / 2), child: vlak(achter, horizontaal: true))),
       ));
     }
     if (voor != null || hek) {
       vlakken.add((
         _diepte(x + w / 2, y + d, -hoogte / 2, cx, cy),
-        Positioned(left: x, top: y + d - hoogte, width: w, height: hoogte,
+        Positioned(
+            left: x,
+            top: y + d - hoogte,
+            width: w,
+            height: hoogte,
             child: Transform(alignment: Alignment.bottomCenter, transform: Matrix4.rotationX(math.pi / 2), child: vlak(voor, horizontaal: true))),
       ));
     }
     if (links != null || hek) {
       vlakken.add((
         _diepte(x, y + d / 2, -hoogte / 2, cx, cy),
-        Positioned(left: x, top: y, width: hoogte, height: d,
+        Positioned(
+            left: x,
+            top: y,
+            width: hoogte,
+            height: d,
             child: Transform(alignment: Alignment.centerLeft, transform: Matrix4.rotationY(math.pi / 2), child: vlak(links, horizontaal: false))),
       ));
     }
     if (rechts != null || hek) {
       vlakken.add((
         _diepte(x + w, y + d / 2, -hoogte / 2, cx, cy),
-        Positioned(left: x + w - hoogte, top: y, width: hoogte, height: d,
+        Positioned(
+            left: x + w - hoogte,
+            top: y,
+            width: hoogte,
+            height: d,
             child: Transform(alignment: Alignment.centerRight, transform: Matrix4.rotationY(-math.pi / 2), child: vlak(rechts, horizontaal: false))),
       ));
     }
@@ -517,14 +697,20 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     );
   }
 
-  // ---------------- Panelen ----------------
+  // ---------------- Panelen: bekijken ----------------
+  Widget get _greep => Center(
+        child: Container(
+          width: 40,
+          height: 4,
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(color: const Color(0xFFCBD3C9), borderRadius: BorderRadius.circular(4)),
+        ),
+      );
+
   Widget _infoPaneel(Stal? stal, Paard? paard, List<Paard> paarden) {
-    final greep = Center(
-      child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 12), decoration: BoxDecoration(color: const Color(0xFFCBD3C9), borderRadius: BorderRadius.circular(4))),
-    );
     if (stal == null) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        greep,
+        _greep,
         Text('Tik op een stal', style: kop(20)),
         const SizedBox(height: 4),
         Text('Je ziet dan meteen het paard, de dekens en het voer. Sleep om de stal te draaien.', style: tekst(14, color: const Color(0xFF4F5E54))),
@@ -532,7 +718,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     }
     if (paard == null) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        greep,
+        _greep,
         Text('Stal ${stal.nummer} is vrij', style: kop(22)),
         const SizedBox(height: 4),
         Text('Wijs een bestaand paard toe of maak een nieuw paard aan.', style: tekst(14, color: const Color(0xFF4F5E54))),
@@ -551,7 +737,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     }
     final meta = [if (paard.ras != null && paard.ras!.isNotEmpty) paard.ras!, if (paard.leeftijd != null) '${paard.leeftijd} jaar', 'Stal ${stal.nummer}'].join(' · ');
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      greep,
+      _greep,
       Row(children: [
         PaardAvatar(paard, grootte: 48),
         const SizedBox(width: 12),
@@ -585,35 +771,213 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     ]);
   }
 
-  Widget _bewerkPaneel(List<Stal> stallen) {
+  // ---------------- Panelen: bewerken ----------------
+  Widget _toevoegPaneel(List<Stal> stallen, List<KaartElement> elementen) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text('Bewerkstand', style: kop(22)),
-      const SizedBox(height: 4),
-      Text('Sleep stallen en weides naar hun plek. Houd een stal ingedrukt om hem te verwijderen.',
-          style: tekst(14, color: const Color(0xFF4F5E54))),
-      const SizedBox(height: 14),
-      Row(children: [
-        Expanded(
-          child: FilledButton.icon(
-            onPressed: () async {
-              final nummer = stallen.isEmpty ? 1 : stallen.map((s) => s.nummer).reduce(math.max) + 1;
-              var y = 0.0;
-              for (final s in stallen) {
-                y = math.max(y, s.y + s.diepte);
-              }
-              try {
-                await Db.nieuweStal(nummer, 10, y + 20);
-              } catch (e) {
-                if (mounted) toonMelding(context, 'Toevoegen mislukt: $e', fout: true);
-              }
-            },
-            icon: const Icon(Icons.add),
-            label: const Text('Stal toevoegen'),
-          ),
-        ),
+      Text('Toevoegen', style: kop(20)),
+      const SizedBox(height: 2),
+      Text('Kies wat je wilt neerzetten. Tik daarna iets aan om het te verslepen, groter te maken of een naam te geven.',
+          style: tekst(13, color: const Color(0xFF4F5E54))),
+      const SizedBox(height: 12),
+      GridView.count(
+        crossAxisCount: 4,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 1.05,
+        children: [
+          for (final s in _soorten)
+            Material(
+              color: K.wit,
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _voegToe(s, stallen, elementen),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(s.icoon, color: K.accentDonker),
+                  const SizedBox(height: 4),
+                  Text(s.label, style: tekst(12, weight: FontWeight.w600)),
+                ]),
+              ),
+            ),
+        ],
+      ),
+    ]);
+  }
+
+  Future<void> _voegToe(_Soort s, List<Stal> stallen, List<KaartElement> elementen) async {
+    // Nieuw onderdeel onder de bestaande kaart, zodat het niets overlapt
+    final vakken = [
+      for (final x in stallen) Rect.fromLTWH(x.x, x.y, x.breedte, x.diepte),
+      for (final x in elementen.where((e) => e.soort != 'boom')) Rect.fromLTWH(x.x, x.y, x.breedte, x.diepte),
+    ];
+    final x = vakken.isEmpty ? 0.0 : vakken.map((r) => r.left).reduce(math.min);
+    final y = vakken.isEmpty ? 0.0 : vakken.map((r) => r.bottom).reduce(math.max) + 24;
+    try {
+      final String id;
+      if (s.code == 'stal') {
+        final nummer = stallen.isEmpty ? 1 : stallen.map((e) => e.nummer).reduce(math.max) + 1;
+        id = await Db.nieuweStal(nummer, x, y, breedte: s.maat.width, diepte: s.maat.height);
+      } else {
+        final aantal = elementen.where((e) => e.soort == s.code).length;
+        final naam = s.naam == null ? null : (aantal == 0 ? s.naam : '${s.naam} ${aantal + 1}');
+        id = await Db.nieuwElement(s.code, naam, x, y, s.maat.width, s.maat.height);
+      }
+      if (mounted) _kies(id);
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Toevoegen mislukt: $e', fout: true);
+    }
+  }
+
+  Widget _kopBewerk(String label, IconData icoon) => Row(children: [
+        Icon(icoon, color: K.accentDonker, size: 20),
         const SizedBox(width: 8),
-        Expanded(child: OutlinedButton(onPressed: _wisselBewerken, child: const Text('Klaar'))),
+        Expanded(child: Text(label, style: kop(20), overflow: TextOverflow.ellipsis)),
+        IconButton(tooltip: 'Klaar', onPressed: () => setState(() => _bewerkId = null), icon: const Icon(Icons.close_rounded)),
+      ]);
+
+  Widget _maatSliders(String id, double w, double d, bool isStal) {
+    final m = _grootte(id, w, d);
+    final min = isStal ? 30.0 : 20.0;
+    final max = isStal ? 160.0 : 600.0;
+    Widget slider(String label, double waarde, void Function(double) zet) => Row(children: [
+          SizedBox(width: 56, child: Text(label, style: tekst(13, weight: FontWeight.w600))),
+          Expanded(
+            child: Slider(
+              value: waarde.clamp(min, max),
+              min: min,
+              max: max,
+              activeColor: K.accentDonker,
+              onChanged: (v) => setState(() => zet(v)),
+              onChangeEnd: (_) => _bewaarMaat(id, isStal),
+            ),
+          ),
+          SizedBox(width: 34, child: Text('${waarde.round()}', textAlign: TextAlign.right, style: tekst(12, color: K.grijs))),
+        ]);
+    return Column(children: [
+      slider('Breedte', m.width, (v) => _maat[id] = Size(v, m.height)),
+      slider('Diepte', m.height, (v) => _maat[id] = Size(m.width, v)),
+    ]);
+  }
+
+  Widget _knoppen({required VoidCallback kwartslag, required VoidCallback kopie, required VoidCallback weg}) => Row(children: [
+        Expanded(
+            child: OutlinedButton.icon(onPressed: kwartslag, icon: const Icon(Icons.rotate_90_degrees_cw_outlined, size: 18), label: const Text('Draai'))),
+        const SizedBox(width: 6),
+        Expanded(child: OutlinedButton.icon(onPressed: kopie, icon: const Icon(Icons.copy_rounded, size: 18), label: const Text('Kopie'))),
+        const SizedBox(width: 6),
+        IconButton(
+          tooltip: 'Verwijderen',
+          style: IconButton.styleFrom(backgroundColor: const Color(0xFFFDEBDD), foregroundColor: K.oranje, fixedSize: const Size(48, 48)),
+          onPressed: weg,
+          icon: const Icon(Icons.delete_outline_rounded),
+        ),
+      ]);
+
+  Widget _elementBewerken(KaartElement e) {
+    final soort = _soortVan(e.soort);
+    if (_naamVeld.text.isEmpty && _naamTimer?.isActive != true && (e.naam ?? '').isNotEmpty) {
+      _naamVeld.text = e.naam!;
+    }
+    final m = _grootte(e.id, e.breedte, e.diepte);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      _kopBewerk(e.naam?.isNotEmpty == true ? e.naam! : soort.label, soort.icoon),
+      if (e.soort != 'boom') ...[
+        const SizedBox(height: 4),
+        TextField(
+          key: ValueKey('naam-${e.id}'),
+          controller: _naamVeld,
+          decoration: const InputDecoration(labelText: 'Naam', isDense: true),
+          onChanged: (v) {
+            _naamTimer?.cancel();
+            _naamTimer = Timer(const Duration(milliseconds: 600), () {
+              Db.werkElementBij(e.id, {'naam': v.trim().isEmpty ? null : v.trim()}).catchError((Object _) {});
+            });
+          },
+        ),
+      ],
+      const SizedBox(height: 4),
+      _maatSliders(e.id, e.breedte, e.diepte, false),
+      _knoppen(
+        kwartslag: () async {
+          setState(() => _maat[e.id] = Size(m.height, m.width));
+          await _bewaarMaat(e.id, false);
+        },
+        kopie: () async {
+          try {
+            final id = await Db.nieuwElement(e.soort, e.naam, e.x + 20, e.y + 20, m.width, m.height);
+            if (mounted) _kies(id);
+          } catch (err) {
+            if (mounted) toonMelding(context, 'Kopiëren mislukt: $err', fout: true);
+          }
+        },
+        weg: () async {
+          final ok = await bevestig(context, '${e.naam ?? soort.label} verwijderen?', 'Het verdwijnt van de plattegrond.', ja: 'Verwijderen');
+          if (!ok) return;
+          try {
+            await Db.verwijderElement(e.id);
+            if (mounted) setState(() => _bewerkId = null);
+          } catch (err) {
+            if (mounted) toonMelding(context, 'Verwijderen mislukt: $err', fout: true);
+          }
+        },
+      ),
+    ]);
+  }
+
+  Widget _stalBewerken(Stal s, List<Stal> stallen, Paard? paard) {
+    final m = _grootte(s.id, s.breedte, s.diepte);
+    Future<void> zetNummer(int n) async {
+      if (n < 1) return;
+      if (stallen.any((x) => x.nummer == n && x.id != s.id)) {
+        toonMelding(context, 'Stal $n bestaat al', fout: true);
+        return;
+      }
+      try {
+        await Db.werkStalBij(s.id, {'nummer': n});
+      } catch (err) {
+        if (mounted) toonMelding(context, 'Opslaan mislukt: $err', fout: true);
+      }
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      _kopBewerk('Stal ${s.nummer}${paard == null ? '' : ' · ${paard.naam}'}', Icons.door_sliding_outlined),
+      Row(children: [
+        Text('Nummer', style: tekst(13, weight: FontWeight.w600)),
+        const Spacer(),
+        IconButton.outlined(tooltip: 'Lager nummer', onPressed: () => zetNummer(s.nummer - 1), icon: const Icon(Icons.remove)),
+        SizedBox(width: 44, child: Text('${s.nummer}', textAlign: TextAlign.center, style: kop(20))),
+        IconButton.outlined(tooltip: 'Hoger nummer', onPressed: () => zetNummer(s.nummer + 1), icon: const Icon(Icons.add)),
       ]),
+      _maatSliders(s.id, s.breedte, s.diepte, true),
+      _knoppen(
+        kwartslag: () async {
+          setState(() => _maat[s.id] = Size(m.height, m.width));
+          await _bewaarMaat(s.id, true);
+        },
+        kopie: () async {
+          final nummer = stallen.map((e) => e.nummer).reduce(math.max) + 1;
+          try {
+            final id = await Db.nieuweStal(nummer, s.x + m.width + 2, s.y, breedte: m.width, diepte: m.height);
+            if (mounted) _kies(id);
+          } catch (err) {
+            if (mounted) toonMelding(context, 'Kopiëren mislukt: $err', fout: true);
+          }
+        },
+        weg: () async {
+          final ok = await bevestig(context, 'Stal ${s.nummer} verwijderen?',
+              paard == null ? 'De stal verdwijnt van de plattegrond.' : '${paard.naam} staat hier nu. Het paard blijft bestaan maar heeft daarna geen stal.',
+              ja: 'Verwijderen');
+          if (!ok) return;
+          try {
+            await Db.verwijderStal(s.id);
+            if (mounted) setState(() => _bewerkId = null);
+          } catch (err) {
+            if (mounted) toonMelding(context, 'Verwijderen mislukt: $err', fout: true);
+          }
+        },
+      ),
     ]);
   }
 
@@ -645,38 +1009,26 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
       if (mounted) toonMelding(context, 'Toewijzen mislukt: $e', fout: true);
     }
   }
-
-  Future<void> _verwijderStal(Stal s, Paard? paard) async {
-    final ok = await bevestig(context, 'Stal ${s.nummer} verwijderen?',
-        paard == null ? 'De stal verdwijnt van de plattegrond.' : '${paard.naam} staat hier nu. Het paard blijft bestaan maar heeft daarna geen stal.',
-        ja: 'Verwijderen');
-    if (!ok) return;
-    try {
-      await Db.verwijderStal(s.id);
-      if (_gekozenStal == s.id) setState(() => _gekozenStal = null);
-    } catch (e) {
-      if (mounted) toonMelding(context, 'Verwijderen mislukt: $e', fout: true);
-    }
-  }
 }
 
 class _Boom extends StatelessWidget {
-  const _Boom();
+  final double d;
+  const _Boom(this.d);
   @override
   Widget build(BuildContext context) => Column(mainAxisAlignment: MainAxisAlignment.end, children: [
         Container(
-          width: 34,
-          height: 38,
-          decoration: const BoxDecoration(
-            borderRadius: BorderRadius.all(Radius.elliptical(17, 19)),
-            gradient: RadialGradient(center: Alignment(-0.35, -0.4), radius: 0.9, colors: [Color(0xFF3E8049), Color(0xFF24562E)]),
+          width: d,
+          height: d * 1.12,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.all(Radius.elliptical(d / 2, d * 0.56)),
+            gradient: const RadialGradient(center: Alignment(-0.35, -0.4), radius: 0.9, colors: [Color(0xFF3E8049), Color(0xFF24562E)]),
           ),
         ),
-        Container(width: 5, height: 14, color: const Color(0xFF6B4A2C)),
+        Container(width: d * 0.15, height: d * 0.4, color: const Color(0xFF6B4A2C)),
       ]);
 }
 
-/// Wit houten hek: palen met een bovenlat.
+/// Wit houten hek: palen met twee latten.
 class _Hek extends CustomPainter {
   final bool horizontaal;
   _Hek({required this.horizontaal});

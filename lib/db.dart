@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -80,6 +79,13 @@ class Db {
         return lijst;
       }));
 
+  static final _elementen = Live<List<KaartElement>>(() => sb
+      .from('kaart_elementen')
+      .stream(primaryKey: ['id'])
+      .order('aangemaakt_op', ascending: true)
+      .map((rijen) => rijen.map(KaartElement.fromMap).toList()));
+
+  static Stream<List<KaartElement>> elementen() => _elementen.stream;
   static Stream<List<Paard>> paarden() => _paarden.stream;
   static Stream<List<Stal>> stallen() => _stallen.stream;
   static Stream<List<Dienst>> diensten() => _diensten.stream;
@@ -87,14 +93,9 @@ class Db {
 
   /// Na uitloggen: verbindingen opnieuw opbouwen bij de volgende gebruiker.
   static void resetLive() {
-    for (final l in [_paarden, _stallen, _diensten, _mededelingen]) {
+    for (final l in <Live<Object>>[_paarden, _stallen, _diensten, _mededelingen, _elementen]) {
       l.reset();
     }
-  }
-
-  static Future<List<KaartElement>> kaartElementen() async {
-    final data = await sb.from('kaart_elementen').select();
-    return data.map(KaartElement.fromMap).toList();
   }
 
   // ---------- Paarden ----------
@@ -150,16 +151,38 @@ class Db {
     await sb.from('stallen').update({'x': x, 'y': y}).eq('id', id);
   }
 
-  static Future<void> nieuweStal(int nummer, double x, double y) async {
-    await sb.from('stallen').insert({'nummer': nummer, 'x': x, 'y': y});
+  static Future<String> nieuweStal(int nummer, double x, double y, {double breedte = 56, double diepte = 70}) async {
+    final rij = await sb
+        .from('stallen')
+        .insert({'nummer': nummer, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte})
+        .select('id')
+        .single();
+    return rij['id'] as String;
   }
 
   static Future<void> verwijderStal(String id) async {
     await sb.from('stallen').delete().eq('id', id);
   }
 
-  static Future<void> verplaatsElement(String id, double x, double y) async {
-    await sb.from('kaart_elementen').update({'x': x, 'y': y}).eq('id', id);
+  static Future<void> werkStalBij(String id, Map<String, dynamic> velden) async {
+    await sb.from('stallen').update(velden).eq('id', id);
+  }
+
+  static Future<String> nieuwElement(String soort, String? naam, double x, double y, double breedte, double diepte) async {
+    final rij = await sb
+        .from('kaart_elementen')
+        .insert({'soort': soort, 'naam': naam, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte})
+        .select('id')
+        .single();
+    return rij['id'] as String;
+  }
+
+  static Future<void> werkElementBij(String id, Map<String, dynamic> velden) async {
+    await sb.from('kaart_elementen').update(velden).eq('id', id);
+  }
+
+  static Future<void> verwijderElement(String id) async {
+    await sb.from('kaart_elementen').delete().eq('id', id);
   }
 
   // ---------- Mededelingen ----------
