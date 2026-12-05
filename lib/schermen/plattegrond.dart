@@ -608,7 +608,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     m.multiply(Matrix4.rotationZ(_draai));
 
     return LayoutBuilder(builder: (context, c) {
-      final schaal = math.min(c.maxWidth / (w * 0.92), c.maxHeight / (h * 0.85)).clamp(0.25, 2.0);
+      final schaal = math.min(c.maxWidth / (w * 1.08), c.maxHeight / (h * 0.9)).clamp(0.25, 2.0);
       return GestureDetector(
         behavior: HitTestBehavior.translucent,
         onScaleStart: (_) => _zoomStart = _zoom,

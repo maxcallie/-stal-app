@@ -61,7 +61,7 @@ for (const [naam, q] of schermen) {
     await p.touchscreen.tap(tv.x + tv.width / 2, tv.y + tv.height / 2);
     await p.waitForTimeout(1500);
     await p.screenshot({ path: 'schermen/11-toewijzen-lijst.png' });
-    const fleur = p.getByText('Fleur', { exact: true }).first();
+    const fleur = p.getByRole('button', { name: /^Fleur/ }).first();
     const fv = await fleur.boundingBox({ timeout: 10000 });
     await p.touchscreen.tap(fv.x + fv.width / 2, fv.y + fv.height / 2);
     await p.waitForTimeout(2500);
@@ -88,7 +88,7 @@ for (const [naam, q] of schermen) {
     const kv = await kies.boundingBox({ timeout: 10000 });
     await p.touchscreen.tap(kv.x + kv.width / 2, kv.y + kv.height / 2);
     await p.waitForTimeout(1200);
-    const fleur = p.getByText('Fleur', { exact: true }).first();
+    const fleur = p.getByRole('button', { name: /^Fleur/ }).first();
     const fv = await fleur.boundingBox({ timeout: 10000 });
     await p.touchscreen.tap(fv.x + fv.width / 2, fv.y + fv.height / 2);
     await p.waitForTimeout(1500);
