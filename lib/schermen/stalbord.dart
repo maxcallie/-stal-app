@@ -323,6 +323,10 @@ class _Raster extends StatelessWidget {
   }
 }
 
+/// Alle tegels op het stalbord zijn even groot, met of zonder paard.
+const double _tegelHoogte = 318;
+const double _fotoHoogte = 160;
+
 class _Tegel extends StatelessWidget {
   final Paard paard;
   final Stal? stal;
@@ -351,9 +355,11 @@ class _Tegel extends StatelessWidget {
           child: Semantics(
             button: true,
             label: '${paard.naam}${stal == null ? '' : ', stal ${stal!.nummer}'}',
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              AspectRatio(
-                aspectRatio: 1.05,
+            child: SizedBox(
+              height: _tegelHoogte,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(
+                height: _fotoHoogte,
                 child: Stack(fit: StackFit.expand, children: [
                   PaardBeeld(paard),
                   if (stal != null)
@@ -393,7 +399,9 @@ class _Tegel extends StatelessWidget {
                     ),
                 ]),
               ),
-              Padding(
+              Expanded(
+                child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(paard.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: _titel(20)),
@@ -417,8 +425,10 @@ class _Tegel extends StatelessWidget {
                     ),
                   ],
                 ]),
+                ),
               ),
             ]),
+            ),
           ),
         ),
       ),
@@ -439,26 +449,46 @@ class _VrijeTegel extends StatelessWidget {
       button: onTap != null,
       label: 'Stal ${stal.nummer}, vrij',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onBewerk,
+      child: Material(
+        color: const Color(0x80FFFFFF),
         borderRadius: BorderRadius.circular(22),
-        child: Container(
-          height: 92,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0xFFC9C2B3), width: 1.5),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onBewerk,
+          child: SizedBox(
+            height: _tegelHoogte,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(
+                height: _fotoHoogte,
+                child: Stack(fit: StackFit.expand, children: [
+                  const ColoredBox(
+                    color: Color(0xFFE6E0D4),
+                    child: Icon(Icons.add_rounded, size: 44, color: Color(0xFFB3AC9D)),
+                  ),
+                  Positioned(
+                    left: 10,
+                    top: 10,
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 120),
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(color: const Color(0xE6FFFFFF), borderRadius: BorderRadius.circular(99)),
+                      child: Text(stal.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(12, weight: FontWeight.w800, color: _SB.tekst)),
+                    ),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Vrij', style: _titel(20).copyWith(color: _SB.grijs)),
+                  const SizedBox(height: 6),
+                  Text(admin ? 'Tik om een paard te plaatsen' : 'Nog geen paard in deze box',
+                      style: tekst(12.5, color: _SB.grijs).copyWith(height: 1.35)),
+                ]),
+              ),
+            ]),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(children: [
-            Expanded(
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(stal.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(15, weight: FontWeight.w800, color: _SB.tekst)),
-                Text(admin ? 'Vrij · paard plaatsen' : 'Vrij', style: tekst(12.5, color: _SB.grijs)),
-              ]),
-            ),
-            if (admin) const Icon(Icons.add_circle_outline_rounded, color: _SB.groen),
-          ]),
         ),
       ),
     );
