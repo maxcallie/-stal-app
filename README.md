@@ -67,7 +67,7 @@ Zet de inhoud van `build/web` online, bijvoorbeeld door de map naar https://app.
 |---|---|
 | `lib/main.dart` | Opstarten, inloggen, wachten op goedkeuring, menubalk van glas |
 | `lib/schermen/home.dart` | Begroeting, diensten van vandaag, mededelingen, paarden |
-| `lib/schermen/plattegrond.dart` | 3D-plattegrond (slepen = draaien, knijpen = zoomen). Beheerders bouwen hier de kaart: stallen, weides, paddocks, rijbak, ruimtes, schuren, gangpaden en bomen toevoegen, verslepen, van maat veranderen, hernoemen, draaien, kopiëren en verwijderen |
+| `lib/schermen/plattegrond.dart` | 3D-plattegrond (slepen = draaien, knijpen = zoomen). Beheerders bouwen hier de kaart: stallen, weides, paddocks, rijbak, ruimtes, schuren, gangpaden, de ingang en parkeerplekken toevoegen, verslepen, van maat veranderen, hernoemen, draaien, kopiëren en verwijderen |
 | `lib/schermen/paard.dart` | Paardenkaart en formulier (inclusief foto) |
 | `lib/schermen/diensten.dart` | Week-overzicht en aanmelden/afmelden |
 | `lib/schermen/beheer.dart` | Verdeling, mededelingen, leden, instellingen |

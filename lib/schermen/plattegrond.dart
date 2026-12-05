@@ -26,7 +26,8 @@ const _soorten = [
   _Soort('ruimte', 'Ruimte', 'Voerkamer', Icons.inventory_2_outlined, Size(80, 44)),
   _Soort('schuur', 'Schuur', 'Schuur', Icons.warehouse_outlined, Size(310, 206)),
   _Soort('gangpad', 'Gangpad', 'Gangpad', Icons.horizontal_rule_rounded, Size(290, 36)),
-  _Soort('boom', 'Boom', null, Icons.park_outlined, Size(34, 34)),
+  _Soort('ingang', 'Ingang', 'Ingang', Icons.login_rounded, Size(64, 30)),
+  _Soort('parkeren', 'Parkeren', 'Parkeren', Icons.local_parking_rounded, Size(130, 56)),
 ];
 
 /// Grasgroen: de achtergrond van het hele scherm, zodat de kaart naadloos doorloopt.
@@ -364,7 +365,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     Rect? selectie;
 
     // Kaartonderdelen, van onder naar boven
-    const volgorde = ['schuur', 'weide', 'bak', 'paddock', 'ruimte', 'gangpad', 'boom'];
+    const volgorde = ['parkeren', 'schuur', 'weide', 'bak', 'paddock', 'ruimte', 'gangpad', 'ingang', 'boom'];
     final gesorteerd = [...elementen]..sort((a, b) => volgorde.indexOf(a.soort).compareTo(volgorde.indexOf(b.soort)));
     for (final e in gesorteerd) {
       final p = _plek(e.id, e.x, e.y);
@@ -391,6 +392,20 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
         case 'ruimte':
           _muren(vlakken, x, y, m.width, m.height, 22, cx, cy,
               achter: const Color(0xFFD9CBB0), links: const Color(0xFFC9B999), voor: const Color(0xFFE8DCC4), rechts: const Color(0xFFD2C3A6));
+        case 'ingang':
+          const steen = Color(0xFF8E8A80);
+          final py = y + m.height / 2 - 4;
+          _muren(vlakken, x - 2, py, 8, 8, 28, cx, cy, achter: steen, voor: const Color(0xFFA9A499), links: const Color(0xFF7E7A71), rechts: steen);
+          _muren(vlakken, x + m.width - 6, py, 8, 8, 28, cx, cy, achter: steen, voor: const Color(0xFFA9A499), links: const Color(0xFF7E7A71), rechts: steen);
+          vlakken.add((
+            _diepte(x + m.width / 2, y + m.height / 2, -60, cx, cy),
+            _bord(x + m.width / 2, y + m.height / 2, 30, 96, 30, _Bordje(e.naam ?? 'Ingang')),
+          ));
+        case 'parkeren':
+          vlakken.add((
+            _diepte(x + 10, y + 10, -40, cx, cy),
+            _bord(x + 10, y + 10, 0, 24, 46, const _ParkeerBord()),
+          ));
         case 'boom':
           final d = m.width;
           vlakken.add((
@@ -654,6 +669,36 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
           alignment: Alignment.center,
           child: Text(naam, style: tekst(11, color: const Color(0xFF6B5A3A), weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
         );
+      case 'ingang':
+        return Container(
+          decoration: BoxDecoration(color: const Color(0xFFD9CDB5), borderRadius: BorderRadius.circular(3)),
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.arrow_upward_rounded, size: 12, color: Color(0xFF6B5A3A)),
+                const SizedBox(width: 2),
+                Text(naam.toUpperCase(), style: tekst(9, color: const Color(0xFF5E4A26), weight: FontWeight.w800).copyWith(letterSpacing: 1.5)),
+              ]),
+            ),
+          ),
+        );
+      case 'parkeren':
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: CustomPaint(
+            painter: const _Parkeervakken(),
+            child: Align(
+              alignment: Alignment.bottomRight,
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: Text(naam, style: tekst(9, color: const Color(0xFFE8EAEB), weight: FontWeight.w700), overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ),
+        );
       case 'boom':
         return Center(
           child: FractionallySizedBox(
@@ -830,7 +875,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
     Rect? selectie;
     bool selIsStal = false;
 
-    const volgorde = ['schuur', 'weide', 'bak', 'paddock', 'ruimte', 'gangpad', 'boom'];
+    const volgorde = ['parkeren', 'schuur', 'weide', 'bak', 'paddock', 'ruimte', 'gangpad', 'ingang', 'boom'];
     final gesorteerd = [...elementen]..sort((a, b) => volgorde.indexOf(a.soort).compareTo(volgorde.indexOf(b.soort)));
     for (final e in gesorteerd) {
       final p = _plek(e.id, e.x, e.y);
@@ -1028,6 +1073,14 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
           foregroundDecoration: BoxDecoration(border: Border.all(color: const Color(0xFFB9A684), width: 3), borderRadius: BorderRadius.circular(4)),
           child: _elementVloer(e),
         );
+      case 'ingang':
+        return Container(
+          foregroundDecoration: BoxDecoration(
+            border: const Border(left: BorderSide(color: Color(0xFF7E7A71), width: 5), right: BorderSide(color: Color(0xFF7E7A71), width: 5)),
+            borderRadius: BorderRadius.circular(3),
+          ),
+          child: _elementVloer(e),
+        );
       case 'weide':
       case 'paddock':
       case 'bak':
@@ -1127,12 +1180,12 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
           style: tekst(13, color: const Color(0xFF4F5E54))),
       const SizedBox(height: 12),
       GridView.count(
-        crossAxisCount: 4,
+        crossAxisCount: 5,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 1.05,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
+        childAspectRatio: 0.95,
         children: [
           for (final s in _soorten)
             Material(
@@ -1143,8 +1196,8 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
                 onTap: () => _voegToe(s, stallen, elementen),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Icon(s.icoon, color: K.accentDonker),
-                  const SizedBox(height: 4),
-                  Text(s.label, style: tekst(12, weight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(s.label, style: tekst(11, weight: FontWeight.w600))),
                 ]),
               ),
             ),
@@ -1506,4 +1559,68 @@ class _Raster extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _Raster old) => false;
+}
+
+/// Bordje boven de ingang.
+class _Bordje extends StatelessWidget {
+  final String naam;
+  const _Bordje(this.naam);
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: K.groen,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: K.wit, width: 1.5),
+            boxShadow: const [BoxShadow(color: Color(0x40172318), blurRadius: 6, offset: Offset(0, 3))],
+          ),
+          child: Text(naam, style: tekst(11, color: K.wit, weight: FontWeight.w700), overflow: TextOverflow.ellipsis),
+        ),
+      );
+}
+
+/// Blauw P-bord op een paaltje.
+class _ParkeerBord extends StatelessWidget {
+  const _ParkeerBord();
+  @override
+  Widget build(BuildContext context) => Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+        Container(
+          width: 20,
+          height: 20,
+          decoration: BoxDecoration(color: const Color(0xFF1F5FBF), borderRadius: BorderRadius.circular(3), border: Border.all(color: K.wit, width: 1.5)),
+          alignment: Alignment.center,
+          child: const Text('P', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900, height: 1)),
+        ),
+        Container(width: 2.5, height: 24, color: const Color(0xFF9AA0A6)),
+      ]);
+}
+
+/// Asfalt met witte vaklijnen; vakken van ongeveer 26 breed.
+class _Parkeervakken extends CustomPainter {
+  const _Parkeervakken();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF5F6366));
+    final lijn = Paint()
+      ..color = const Color(0xE6FFFFFF)
+      ..strokeWidth = 1.5;
+    final breed = size.width >= size.height;
+    final lengte = breed ? size.width : size.height;
+    final diep = breed ? size.height : size.width;
+    final aantal = math.max(1, (lengte / 26).floor());
+    final stap = lengte / aantal;
+    for (var i = 0; i <= aantal; i++) {
+      final v = i * stap;
+      if (breed) {
+        canvas.drawLine(Offset(v, 0), Offset(v, diep * 0.62), lijn);
+      } else {
+        canvas.drawLine(Offset(0, v), Offset(diep * 0.62, v), lijn);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Parkeervakken old) => false;
 }
