@@ -1,7 +1,7 @@
 // Edge Function "agenda": koppeling tussen de stal-app en de gedeelde Google Agenda.
 //
 // Werkwijze op stal: de agendabeheerder zet de diensten klaar. Wie een dienst neemt,
-// zet de afspraak op zijn eigen kleur en zet zijn naam in de omschrijving.
+// zet de afspraak op zijn eigen kleur en zet zijn naam bij de locatie (of in de omschrijving).
 // Deze functie doet precies hetzelfde namens de ingelogde stalgenoot.
 //
 // POST body: { "actie": "sync" | "aanmelden" | "afmelden" | "kleuren", "dienst_id"?: string, "forceer"?: boolean }
@@ -115,6 +115,12 @@ function soortVan(titel: string, buiten: string[], binnen: string[]): "buiten" |
   return null;
 }
 
+// Wie de dienst doet: staat bij de locatie, anders de eerste regel van de omschrijving
+function wieDoetHet(locatie: string, omschrijving: string): string {
+  const l = platteTekst(locatie).split("\n")[0].trim();
+  return l || omschrijving.split("\n")[0].trim();
+}
+
 const woorden = (s: string) => s.split(",").map((w) => w.trim().toLowerCase()).filter(Boolean);
 
 type Profiel = { id: string; naam: string; agenda_naam: string | null; agenda_kleur: string | null; rol: string; goedgekeurd: boolean };
@@ -141,7 +147,7 @@ async function agendaId(admin: SupabaseClient): Promise<string> {
 }
 
 // ---------- iCal (.ics) lezen, inclusief herhalende afspraken en uitzonderingen ----------
-type IcalAfspraak = { id: string; titel: string; omschrijving: string; begin: string; eind: string | null };
+type IcalAfspraak = { id: string; titel: string; omschrijving: string; locatie: string; begin: string; eind: string | null };
 
 function leesIcal(tekst: string, van: Date, tot: Date): IcalAfspraak[] {
   const comp = new ICAL.Component(ICAL.parse(tekst));
@@ -177,6 +183,7 @@ function leesIcal(tekst: string, van: Date, tot: Date): IcalAfspraak[] {
       id,
       titel: item.summary ?? "",
       omschrijving: item.description ?? "",
+      locatie: item.location ?? "",
       begin: b.toISOString(),
       eind: eind ? eind.toJSDate().toISOString() : null,
     });
@@ -213,7 +220,7 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
     return { overgeslagen: true, laatste_sync: inst.laatste_sync };
   }
   const ical = await icalAdres(admin);
-  const van = new Date(); van.setDate(1); van.setMonth(van.getMonth() - 1); van.setHours(0, 0, 0, 0);
+  const van = new Date(); van.setDate(1); van.setMonth(van.getMonth() - 12); van.setHours(0, 0, 0, 0);
   const tot = new Date(Date.now() + 60 * 24 * 3600 * 1000);
   const buiten = woorden(inst?.woorden_buiten ?? "buiten");
   const binnen = woorden(inst?.woorden_binnen ?? "binnen");
@@ -232,7 +239,7 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
       const soort = soortVan(a.titel, buiten, binnen);
       if (!soort) continue;
       const omschrijving = platteTekst(a.omschrijving);
-      const naam = omschrijving.split("\n")[0].trim();
+      const naam = wieDoetHet(a.locatie, omschrijving);
       rijen.push({
         google_event_id: a.id,
         soort,
@@ -261,7 +268,7 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
       const soort = soortVan(ev.summary ?? "", buiten, binnen);
       if (!soort) continue;
       const omschrijving = platteTekst(ev.description);
-      const naam = omschrijving.split("\n")[0].trim();
+      const naam = wieDoetHet(ev.location ?? "", omschrijving);
       rijen.push({
         google_event_id: ev.id,
         soort,
@@ -299,15 +306,15 @@ async function aanmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
   const kalender = encodeURIComponent(await agendaId(admin));
   // Altijd eerst de actuele afspraak lezen: misschien was iemand je net voor
   const ev = await google(`/calendars/${kalender}/events/${encodeURIComponent(d.google_event_id)}`);
-  if (platteTekst(ev.description)) throw new Fout(409, "Deze dienst is net door iemand anders genomen");
+  if (wieDoetHet(ev.location ?? "", platteTekst(ev.description))) throw new Fout(409, "Deze dienst is net door iemand anders genomen");
   const naam = ik.agenda_naam?.trim() || ik.naam.split(" ")[0];
-  const patch: Record<string, unknown> = { description: naam };
+  const patch: Record<string, unknown> = { location: naam };
   if (ik.agenda_kleur) patch.colorId = ik.agenda_kleur;
   const nieuw = await google(`/calendars/${kalender}/events/${encodeURIComponent(d.google_event_id)}`, {
     method: "PATCH", body: JSON.stringify(patch),
   });
   await admin.from("diensten").update({
-    naam, omschrijving: naam, kleur_id: nieuw.colorId ?? null, profiel_id: ik.id, gesynct_op: new Date().toISOString(),
+    naam, kleur_id: nieuw.colorId ?? null, profiel_id: ik.id, gesynct_op: new Date().toISOString(),
   }).eq("id", dienstId);
   return { ok: true };
 }
@@ -318,10 +325,10 @@ async function afmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
   if (d.profiel_id !== ik.id && ik.rol !== "admin") throw new Fout(403, "Je kunt alleen je eigen dienst afmelden");
   const kalender = encodeURIComponent(await agendaId(admin));
   await google(`/calendars/${kalender}/events/${encodeURIComponent(d.google_event_id)}`, {
-    method: "PATCH", body: JSON.stringify({ description: "", colorId: null }),
+    method: "PATCH", body: JSON.stringify({ location: "", colorId: null }),
   });
   await admin.from("diensten").update({
-    naam: null, omschrijving: null, kleur_id: null, profiel_id: null, gesynct_op: new Date().toISOString(),
+    naam: null, kleur_id: null, profiel_id: null, gesynct_op: new Date().toISOString(),
   }).eq("id", dienstId);
   return { ok: true };
 }

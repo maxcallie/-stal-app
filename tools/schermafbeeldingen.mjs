@@ -108,5 +108,14 @@ await test('stal lang indrukken', '&tab=1&tijd=ochtend', async (p) => {
   return (await p.getByText(/aanpassen/).count()) > 0 ? 'OK' : 'blad niet gezien';
 });
 
+await test('maandoverzicht', '&tab=3', async (p) => {
+  await tik(p, p.getByRole('button', { name: /Volledig maandoverzicht/ }).first());
+  await p.screenshot({ path: 'schermen/19-maandoverzicht.png' });
+  await p.mouse.wheel(0, 800);
+  await p.waitForTimeout(1000);
+  await p.screenshot({ path: 'schermen/19b-maandoverzicht-verder.png' });
+  return (await p.getByText(/Per persoon/).count()) > 0 ? 'OK' : 'niet gezien';
+});
+
 writeFileSync('schermen/log.txt', log.join('\n') + '\n');
 await browser.close();

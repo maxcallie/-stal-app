@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'home.dart';
 import 'indeling.dart';
+import 'overzicht.dart';
 import 'paard.dart';
 
 /// Alleen voor beheerders: verdeling, mededelingen, leden en instellingen.
@@ -169,6 +170,16 @@ class _BeheerSchermState extends State<BeheerScherm> {
         const SizedBox(height: 8),
         Text('Streepje = gemiddelde (${gemiddeld.toStringAsFixed(1)}). Veel of weinig = 30% boven of onder het gemiddelde.',
             style: tekst(12, color: K.grijs)),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: () async {
+            final profielen = await _profielen;
+            if (!mounted) return;
+            Navigator.push(context, MaterialPageRoute(builder: (_) => MaandOverzicht(maand: _maand, profielen: profielen)));
+          },
+          icon: const Icon(Icons.insights_rounded),
+          label: const Text('Volledig maandoverzicht'),
+        ),
       ]),
     );
   }
