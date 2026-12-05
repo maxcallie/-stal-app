@@ -29,6 +29,9 @@ const _soorten = [
   _Soort('boom', 'Boom', null, Icons.park_outlined, Size(34, 34)),
 ];
 
+/// Grasgroen: de achtergrond van het hele scherm, zodat de kaart naadloos doorloopt.
+const _gras = Color(0xFF98C17A);
+
 _Soort _soortVan(String code) => _soorten.firstWhere((s) => s.code == code, orElse: () => _soorten[1]);
 
 /// 3D-plattegrond van de stal. Slepen draait de kaart, knijpen zoomt.
@@ -128,7 +131,7 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: K.weide,
+      color: _gras,
       child: StreamBuilder<List<KaartElement>>(
         stream: Db.elementen(),
         builder: (context, elSnap) {
@@ -455,14 +458,9 @@ class _PlattegrondSchermState extends State<PlattegrondScherm> with SingleTicker
             child: Transform(
               alignment: Alignment.center,
               transform: m,
-              child: Container(
+              child: SizedBox(
                 width: w,
                 height: h,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  color: const Color(0xFF98C17A),
-                  boxShadow: const [BoxShadow(color: Color(0xFFB9D6A1), spreadRadius: 10)],
-                ),
                 child: Stack(clipBehavior: Clip.none, children: [
                   ...vloeren,
                   for (final v in vlakken) v.$2,
