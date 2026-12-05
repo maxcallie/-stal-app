@@ -1,0 +1,382 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'config.dart';
+import 'db.dart';
+import 'models.dart';
+import 'schermen/beheer.dart';
+import 'schermen/diensten.dart';
+import 'schermen/home.dart';
+import 'schermen/plattegrond.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('nl');
+  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  runApp(const StalApp());
+}
+
+class StalApp extends StatelessWidget {
+  const StalApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Stal-app',
+        debugShowCheckedModeBanner: false,
+        theme: bouwThema(),
+        locale: const Locale('nl'),
+        supportedLocales: const [Locale('nl')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: const AuthPoort(),
+      );
+}
+
+/// Kiest tussen inloggen, wachten op goedkeuring en de app zelf.
+class AuthPoort extends StatefulWidget {
+  const AuthPoort({super.key});
+  @override
+  State<AuthPoort> createState() => _AuthPoortState();
+}
+
+class _AuthPoortState extends State<AuthPoort> {
+  late final StreamSubscription<AuthState> _sub;
+  bool _laden = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = sb.auth.onAuthStateChange.listen((_) => _herlaad());
+    _herlaad();
+  }
+
+  Future<void> _herlaad() async {
+    if (sb.auth.currentSession != null) {
+      try {
+        await Db.laadProfiel();
+        await Db.laadInstellingen();
+      } catch (_) {}
+    } else {
+      Db.profiel.value = null;
+      Db.resetLive();
+    }
+    if (mounted) setState(() => _laden = false);
+  }
+
+  @override
+  void dispose() {
+    _sub.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_laden) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (sb.auth.currentSession == null) return const LoginScherm();
+    return ValueListenableBuilder<Profiel?>(
+      valueListenable: Db.profiel,
+      builder: (context, p, _) {
+        if (p == null || !p.goedgekeurd) return WachtScherm(onOpnieuw: _herlaad);
+        return const Shell();
+      },
+    );
+  }
+}
+
+class LoginScherm extends StatefulWidget {
+  const LoginScherm({super.key});
+  @override
+  State<LoginScherm> createState() => _LoginSchermState();
+}
+
+class _LoginSchermState extends State<LoginScherm> {
+  final _naam = TextEditingController();
+  final _email = TextEditingController();
+  final _wachtwoord = TextEditingController();
+  bool _nieuw = false;
+  bool _bezig = false;
+
+  @override
+  void dispose() {
+    _naam.dispose();
+    _email.dispose();
+    _wachtwoord.dispose();
+    super.dispose();
+  }
+
+  Future<void> _google() async {
+    try {
+      await sb.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? Uri.base.toString().split('#').first : null,
+      );
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Inloggen met Google lukt nog niet: $e', fout: true);
+    }
+  }
+
+  Future<void> _metEmail() async {
+    final email = _email.text.trim();
+    final ww = _wachtwoord.text;
+    if (email.isEmpty || ww.length < 6 || (_nieuw && _naam.text.trim().isEmpty)) {
+      toonMelding(context, _nieuw ? 'Vul je naam, e-mail en een wachtwoord van minstens 6 tekens in' : 'Vul je e-mail en wachtwoord in', fout: true);
+      return;
+    }
+    setState(() => _bezig = true);
+    try {
+      if (_nieuw) {
+        final res = await sb.auth.signUp(
+          email: email,
+          password: ww,
+          data: {'full_name': _naam.text.trim(), 'given_name': _naam.text.trim().split(' ').first},
+          emailRedirectTo: kIsWeb ? Uri.base.toString().split('#').first : null,
+        );
+        if (res.session == null && mounted) {
+          toonMelding(context, 'Account gemaakt. Bevestig je e-mailadres via de mail en log daarna hier in.');
+          setState(() => _nieuw = false);
+        }
+      } else {
+        await sb.auth.signInWithPassword(email: email, password: ww);
+      }
+    } on AuthException catch (e) {
+      if (mounted) toonMelding(context, _vertaal(e.message), fout: true);
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Er ging iets mis: $e', fout: true);
+    } finally {
+      if (mounted) setState(() => _bezig = false);
+    }
+  }
+
+  String _vertaal(String m) {
+    final l = m.toLowerCase();
+    if (l.contains('invalid login')) return 'E-mail of wachtwoord klopt niet';
+    if (l.contains('not confirmed')) return 'Bevestig eerst je e-mailadres via de mail';
+    if (l.contains('already registered')) return 'Dit e-mailadres heeft al een account';
+    return m;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const licht = Color(0xFFCFE0D3);
+    InputDecoration veld(String label) => InputDecoration(
+          labelText: label,
+          labelStyle: const TextStyle(color: licht),
+          filled: true,
+          fillColor: const Color(0x14FFFFFF),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0x33FFFFFF))),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: K.accent, width: 2)),
+        );
+    return Scaffold(
+      backgroundColor: K.groen,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: AutofillGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: const BoxDecoration(color: K.accent, shape: BoxShape.circle),
+                      child: const Icon(Icons.house_siding_rounded, color: K.wit, size: 32),
+                    ),
+                    const SizedBox(height: 24),
+                    Text('Welkom bij de stal-app', style: kop(32, color: K.wit)),
+                    const SizedBox(height: 10),
+                    Text('Paarden, plattegrond en de binnen- en buitenzetdiensten van de stal, op één plek.', style: tekst(16, color: licht)),
+                    const SizedBox(height: 28),
+                    if (_nieuw) ...[
+                      TextField(controller: _naam, style: const TextStyle(color: K.wit), decoration: veld('Je naam'), autofillHints: const [AutofillHints.name]),
+                      const SizedBox(height: 12),
+                    ],
+                    TextField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      style: const TextStyle(color: K.wit),
+                      decoration: veld('E-mailadres'),
+                      autofillHints: const [AutofillHints.email],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _wachtwoord,
+                      obscureText: true,
+                      style: const TextStyle(color: K.wit),
+                      decoration: veld('Wachtwoord'),
+                      autofillHints: [_nieuw ? AutofillHints.newPassword : AutofillHints.password],
+                      onSubmitted: (_) => _metEmail(),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: K.accent, foregroundColor: K.wit, minimumSize: const Size(44, 52)),
+                        onPressed: _bezig ? null : _metEmail,
+                        child: _bezig
+                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: K.wit))
+                            : Text(_nieuw ? 'Account maken' : 'Inloggen'),
+                      ),
+                    ),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => setState(() => _nieuw = !_nieuw),
+                        child: Text(_nieuw ? 'Ik heb al een account' : 'Nog geen account? Maak er een', style: tekst(14, color: K.wit, weight: FontWeight.w600)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Divider(color: Color(0x33FFFFFF)),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: K.wit, foregroundColor: K.groen, minimumSize: const Size(44, 52)),
+                        onPressed: _google,
+                        icon: const Icon(Icons.login_rounded),
+                        label: const Text('Inloggen met Google'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class WachtScherm extends StatelessWidget {
+  final Future<void> Function() onOpnieuw;
+  const WachtScherm({super.key, required this.onOpnieuw});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Db.profiel.value;
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.hourglass_top_rounded, size: 48, color: K.accentDonker),
+                const SizedBox(height: 16),
+                Text('Bijna klaar${p == null ? '' : ', ${p.voornaam}'}', style: kop(26), textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                Text('Een beheerder van de stal moet je account nog goedkeuren. Daarna kun je meteen aan de slag.',
+                    style: tekst(15, color: K.grijs), textAlign: TextAlign.center),
+                const SizedBox(height: 24),
+                FilledButton(onPressed: onOpnieuw, child: const Text('Opnieuw controleren')),
+                const SizedBox(height: 8),
+                TextButton(onPressed: () => sb.auth.signOut(), child: const Text('Uitloggen')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hoofdscherm met de zwevende glazen menubalk.
+class Shell extends StatefulWidget {
+  const Shell({super.key});
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Bij openen de agenda bijwerken; fouten hier zijn niet erg.
+    Db.agenda('sync').catchError((_) => <String, dynamic>{});
+  }
+
+  void ga(int i) => setState(() => _index = i);
+
+  @override
+  Widget build(BuildContext context) {
+    final admin = Db.profiel.value?.isAdmin ?? false;
+    final paginas = <Widget>[
+      HomeScherm(naarTab: ga),
+      const PlattegrondScherm(),
+      const DienstenScherm(),
+      if (admin) const BeheerScherm(),
+    ];
+    final iconen = <(IconData, String)>[
+      (Icons.home_rounded, 'Home'),
+      (Icons.map_outlined, 'Plattegrond'),
+      (Icons.calendar_month_rounded, 'Diensten'),
+      if (admin) (Icons.bar_chart_rounded, 'Beheer'),
+    ];
+    if (_index >= paginas.length) _index = 0;
+
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Stack(
+            children: [
+              Positioned.fill(child: IndexedStack(index: _index, children: paginas)),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 22,
+                child: Center(
+                  child: Glas(
+                    donker: true,
+                    padding: const EdgeInsets.all(5),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < iconen.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Tooltip(
+                              message: iconen[i].$2,
+                              child: Material(
+                                color: i == _index ? K.accent : Colors.transparent,
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () => ga(i),
+                                  child: SizedBox(
+                                    width: 52,
+                                    height: 52,
+                                    child: Icon(iconen[i].$1, color: i == _index ? K.wit : const Color(0xFFD3E0D6), semanticLabel: iconen[i].$2),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

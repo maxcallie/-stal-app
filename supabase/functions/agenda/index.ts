@@ -1,0 +1,248 @@
+// Edge Function "agenda": koppeling tussen de stal-app en de gedeelde Google Agenda.
+//
+// Werkwijze op stal: de agendabeheerder zet de diensten klaar. Wie een dienst neemt,
+// zet de afspraak op zijn eigen kleur en zet zijn naam in de omschrijving.
+// Deze functie doet precies hetzelfde namens de ingelogde stalgenoot.
+//
+// POST body: { "actie": "sync" | "aanmelden" | "afmelden" | "kleuren", "dienst_id"?: string, "forceer"?: boolean }
+//
+// Benodigde secrets: GOOGLE_SERVICE_ACCOUNT (de volledige JSON-sleutel van het service-account)
+// en optioneel GOOGLE_CALENDAR_ID (anders instellingen.agenda_id).
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+class Fout extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+// ---------- Google: token via service-account (RS256-JWT) ----------
+let tokenCache: { token: string; verloopt: number } | null = null;
+
+function b64url(data: Uint8Array | string): string {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function googleToken(): Promise<string> {
+  if (tokenCache && tokenCache.verloopt > Date.now() + 60_000) return tokenCache.token;
+  const raw = Deno.env.get("GOOGLE_SERVICE_ACCOUNT");
+  if (!raw) throw new Fout(500, "GOOGLE_SERVICE_ACCOUNT ontbreekt in de secrets");
+  const sa = JSON.parse(raw);
+  const nu = Math.floor(Date.now() / 1000);
+  const kop = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = b64url(JSON.stringify({
+    iss: sa.client_email,
+    scope: "https://www.googleapis.com/auth/calendar",
+    aud: sa.token_uri ?? "https://oauth2.googleapis.com/token",
+    iat: nu,
+    exp: nu + 3600,
+  }));
+  const pem = String(sa.private_key).replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const sleutel = await crypto.subtle.importKey(
+    "pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"],
+  );
+  const handtekening = new Uint8Array(
+    await crypto.subtle.sign("RSASSA-PKCS1-v1_5", sleutel, new TextEncoder().encode(`${kop}.${claims}`)),
+  );
+  const res = await fetch(sa.token_uri ?? "https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${kop}.${claims}.${b64url(handtekening)}`,
+    }),
+  });
+  if (!res.ok) throw new Fout(502, `Google-token mislukt: ${await res.text()}`);
+  const data = await res.json();
+  tokenCache = { token: data.access_token, verloopt: Date.now() + data.expires_in * 1000 };
+  return data.access_token;
+}
+
+async function google(pad: string, init: RequestInit = {}): Promise<any> {
+  const token = await googleToken();
+  const res = await fetch(`https://www.googleapis.com/calendar/v3${pad}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
+  });
+  if (!res.ok) throw new Fout(res.status === 404 ? 404 : 502, `Google Agenda: ${res.status} ${await res.text()}`);
+  return res.status === 204 ? null : res.json();
+}
+
+// ---------- Hulpjes ----------
+function platteTekst(html?: string | null): string {
+  if (!html) return "";
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .trim();
+}
+
+function soortVan(titel: string, buiten: string[], binnen: string[]): "buiten" | "binnen" | null {
+  const t = titel.toLowerCase();
+  if (buiten.some((w) => w && t.includes(w))) return "buiten";
+  if (binnen.some((w) => w && t.includes(w))) return "binnen";
+  return null;
+}
+
+const woorden = (s: string) => s.split(",").map((w) => w.trim().toLowerCase()).filter(Boolean);
+
+type Profiel = { id: string; naam: string; agenda_naam: string | null; agenda_kleur: string | null; rol: string; goedgekeurd: boolean };
+
+function vindProfiel(profielen: Profiel[], kleur: string | null, naam: string): string | null {
+  if (kleur) {
+    const p = profielen.find((x) => x.agenda_kleur === kleur);
+    if (p) return p.id;
+  }
+  const n = naam.trim().toLowerCase();
+  if (!n) return null;
+  const p = profielen.find((x) =>
+    (x.agenda_naam ?? "").trim().toLowerCase() === n || x.naam.trim().toLowerCase() === n ||
+    x.naam.trim().toLowerCase().split(" ")[0] === n
+  );
+  return p?.id ?? null;
+}
+
+async function agendaId(admin: SupabaseClient): Promise<string> {
+  const { data } = await admin.from("instellingen").select("agenda_id").eq("id", 1).single();
+  const id = data?.agenda_id || Deno.env.get("GOOGLE_CALENDAR_ID");
+  if (!id) throw new Fout(500, "Er is nog geen agenda ingesteld (instellingen.agenda_id)");
+  return id;
+}
+
+// ---------- Acties ----------
+async function sync(admin: SupabaseClient, forceer: boolean) {
+  const { data: inst } = await admin.from("instellingen").select("*").eq("id", 1).single();
+  if (!forceer && inst?.laatste_sync && Date.now() - new Date(inst.laatste_sync).getTime() < 120_000) {
+    return { overgeslagen: true, laatste_sync: inst.laatste_sync };
+  }
+  const kalender = encodeURIComponent(await agendaId(admin));
+  const van = new Date(); van.setDate(1); van.setMonth(van.getMonth() - 1); van.setHours(0, 0, 0, 0);
+  const tot = new Date(Date.now() + 60 * 24 * 3600 * 1000);
+  const buiten = woorden(inst?.woorden_buiten ?? "buiten");
+  const binnen = woorden(inst?.woorden_binnen ?? "binnen");
+  const { data: profielen } = await admin.from("profielen").select("*").eq("goedgekeurd", true);
+
+  const rijen: any[] = [];
+  let pageToken: string | undefined;
+  do {
+    const q = new URLSearchParams({
+      timeMin: van.toISOString(), timeMax: tot.toISOString(),
+      singleEvents: "true", orderBy: "startTime", maxResults: "2500",
+    });
+    if (pageToken) q.set("pageToken", pageToken);
+    const res = await google(`/calendars/${kalender}/events?${q}`);
+    for (const ev of res.items ?? []) {
+      if (ev.status === "cancelled") continue;
+      const soort = soortVan(ev.summary ?? "", buiten, binnen);
+      if (!soort) continue;
+      const omschrijving = platteTekst(ev.description);
+      const naam = omschrijving.split("\n")[0].trim();
+      rijen.push({
+        google_event_id: ev.id,
+        soort,
+        titel: ev.summary ?? "",
+        begint_op: ev.start?.dateTime ?? ev.start?.date,
+        eindigt_op: ev.end?.dateTime ?? ev.end?.date ?? null,
+        naam: naam || null,
+        omschrijving: omschrijving || null,
+        kleur_id: ev.colorId ?? null,
+        profiel_id: naam || ev.colorId ? vindProfiel(profielen ?? [], ev.colorId ?? null, naam) : null,
+        gesynct_op: new Date().toISOString(),
+      });
+    }
+    pageToken = res.nextPageToken;
+  } while (pageToken);
+
+  if (rijen.length) {
+    const { error } = await admin.from("diensten").upsert(rijen, { onConflict: "google_event_id" });
+    if (error) throw new Fout(500, error.message);
+  }
+  // Diensten in dit venster die niet meer in de agenda staan: weg
+  const ids = rijen.map((r) => r.google_event_id);
+  let del = admin.from("diensten").delete().gte("begint_op", van.toISOString()).lte("begint_op", tot.toISOString());
+  if (ids.length) del = del.not("google_event_id", "in", `(${ids.map((i) => `"${i}"`).join(",")})`);
+  await del;
+  const nu = new Date().toISOString();
+  await admin.from("instellingen").update({ laatste_sync: nu }).eq("id", 1);
+  return { aantal: rijen.length, laatste_sync: nu };
+}
+
+async function aanmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
+  const { data: d } = await admin.from("diensten").select("*").eq("id", dienstId).single();
+  if (!d) throw new Fout(404, "Dienst niet gevonden");
+  const kalender = encodeURIComponent(await agendaId(admin));
+  // Altijd eerst de actuele afspraak lezen: misschien was iemand je net voor
+  const ev = await google(`/calendars/${kalender}/events/${encodeURIComponent(d.google_event_id)}`);
+  if (platteTekst(ev.description)) throw new Fout(409, "Deze dienst is net door iemand anders genomen");
+  const naam = ik.agenda_naam?.trim() || ik.naam.split(" ")[0];
+  const patch: Record<string, unknown> = { description: naam };
+  if (ik.agenda_kleur) patch.colorId = ik.agenda_kleur;
+  const nieuw = await google(`/calendars/${kalender}/events/${encodeURIComponent(d.google_event_id)}`, {
+    method: "PATCH", body: JSON.stringify(patch),
+  });
+  await admin.from("diensten").update({
+    naam, omschrijving: naam, kleur_id: nieuw.colorId ?? null, profiel_id: ik.id, gesynct_op: new Date().toISOString(),
+  }).eq("id", dienstId);
+  return { ok: true };
+}
+
+async function afmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
+  const { data: d } = await admin.from("diensten").select("*").eq("id", dienstId).single();
+  if (!d) throw new Fout(404, "Dienst niet gevonden");
+  if (d.profiel_id !== ik.id && ik.rol !== "admin") throw new Fout(403, "Je kunt alleen je eigen dienst afmelden");
+  const kalender = encodeURIComponent(await agendaId(admin));
+  await google(`/calendars/${kalender}/events/${encodeURIComponent(d.google_event_id)}`, {
+    method: "PATCH", body: JSON.stringify({ description: "", colorId: null }),
+  });
+  await admin.from("diensten").update({
+    naam: null, omschrijving: null, kleur_id: null, profiel_id: null, gesynct_op: new Date().toISOString(),
+  }).eq("id", dienstId);
+  return { ok: true };
+}
+
+async function kleuren() {
+  const res = await google("/colors");
+  return { kleuren: res.event };
+}
+
+// ---------- Handler ----------
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  try {
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const jwt = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
+    const { data: userData, error: userErr } = await admin.auth.getUser(jwt);
+    if (userErr || !userData.user) throw new Fout(401, "Niet ingelogd");
+    const { data: ik } = await admin.from("profielen").select("*").eq("id", userData.user.id).single();
+    if (!ik?.goedgekeurd) throw new Fout(403, "Je account is nog niet goedgekeurd door een beheerder");
+
+    const body = await req.json().catch(() => ({}));
+    switch (body.actie) {
+      case "sync": return json(await sync(admin, body.forceer === true && ik.rol === "admin"));
+      case "aanmelden": return json(await aanmelden(admin, ik, body.dienst_id));
+      case "afmelden": return json(await afmelden(admin, ik, body.dienst_id));
+      case "kleuren": return json(await kleuren());
+      default: throw new Fout(400, "Onbekende actie");
+    }
+  } catch (e) {
+    const status = e instanceof Fout ? e.status : 500;
+    return json({ fout: (e as Error).message }, status);
+  }
+});
