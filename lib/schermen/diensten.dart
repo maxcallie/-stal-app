@@ -122,30 +122,34 @@ class _DienstenSchermState extends State<DienstenScherm> {
                   children: [
                     Text(_hoofdletter(DateFormat('EEEE d MMMM', 'nl').format(_dag)), style: kop(21)),
                     const SizedBox(height: 10),
-                    if (vanDag.isEmpty)
-                      Kaart(child: Text('Geen diensten op deze dag.', style: tekst(14, color: K.grijs))),
-                    for (final d in vanDag)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: d.open ? K.oranjeZacht : K.wit,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: d.open ? const Color(0xFFF3C7A8) : Colors.transparent),
+                    Paneel(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (vanDag.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Text('Geen diensten op deze dag.', style: tekst(14, color: const Color(0xFFBDBDBD))),
                           ),
-                          child: DienstRij(dienst: d),
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    Kaart(
+                        for (var i = 0; i < vanDag.length; i++)
+                          Padding(
+                            padding: EdgeInsets.only(bottom: i == vanDag.length - 1 ? 0 : 8),
+                            child: PaneelRij(child: DienstRij(dienst: vanDag[i], compact: true, donker: true)),
+                          ),
+                      ]),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                      decoration: BoxDecoration(color: K.munt, borderRadius: BorderRadius.circular(30)),
                       child: Row(children: [
-                        Text('$mijnAantal', style: kop(32, color: K.accentDonker)),
-                        const SizedBox(width: 14),
                         Expanded(
-                          child: Text('Jouw diensten in ${DateFormat('MMMM', 'nl').format(nu)}',
-                              style: tekst(14, weight: FontWeight.w600)),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Jouw diensten in ${DateFormat('MMMM', 'nl').format(nu)}', style: tekst(13, color: K.grijs, weight: FontWeight.w600)),
+                            const SizedBox(height: 2),
+                            Text('$mijnAantal', style: kop(40, weight: FontWeight.w700)),
+                          ]),
                         ),
+                        const RingIcoon(Icons.event_available_outlined, grootte: 48),
                       ]),
                     ),
                     const SizedBox(height: 10),
@@ -180,18 +184,18 @@ class _DagKnop extends StatelessWidget {
   Widget build(BuildContext context) {
     final wd = DateFormat('EE', 'nl').format(dag);
     return Material(
-      color: gekozen ? K.groen : K.wit,
-      borderRadius: BorderRadius.circular(14),
+      color: gekozen ? K.paneel : K.wit,
+      borderRadius: BorderRadius.circular(99),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(99),
         onTap: onTap,
         child: SizedBox(
-          height: 62,
+          height: 70,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Text(_hoofdletter(wd.replaceAll('.', '')), style: tekst(11, color: gekozen ? K.wit : K.grijs, weight: FontWeight.w600)),
             Text('${dag.day}', style: kop(18, color: gekozen ? K.wit : K.tekst)),
             const SizedBox(height: 2),
-            Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: heeftOpen ? const Color(0xFFE08A1E) : Colors.transparent)),
+            Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: heeftOpen ? (gekozen ? K.perzik : const Color(0xFFE08A1E)) : Colors.transparent)),
           ]),
         ),
       ),
@@ -203,7 +207,8 @@ class _DagKnop extends StatelessWidget {
 class DienstRij extends StatefulWidget {
   final Dienst dienst;
   final bool compact;
-  const DienstRij({super.key, required this.dienst, this.compact = false});
+  final bool donker;
+  const DienstRij({super.key, required this.dienst, this.compact = false, this.donker = false});
   @override
   State<DienstRij> createState() => _DienstRijState();
 }
@@ -233,19 +238,28 @@ class _DienstRijState extends State<DienstRij> {
     final tijd = DateFormat('HH:mm').format(d.begintOp);
     final kleur = googleKleuren[d.kleurId]?.$2;
     final wie = d.open ? 'nog niemand' : (vanMij ? '${d.naam ?? mij.voornaam} (jij)' : (d.naam ?? 'bezet'));
+    final dk = widget.donker;
+    final voor = dk ? K.wit : K.tekst;
+    final zacht = dk ? const Color(0xFFADADAD) : K.grijs;
 
     Widget actie;
     if (_bezig) {
       actie = const SizedBox(width: 44, height: 44, child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2)));
     } else if (d.open) {
       actie = FilledButton(
-        style: FilledButton.styleFrom(backgroundColor: K.oranje, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 16)),
+        style: FilledButton.styleFrom(
+            backgroundColor: dk ? K.wit : K.paneel, foregroundColor: dk ? K.tekst : K.wit, minimumSize: const Size(44, 42), padding: const EdgeInsets.symmetric(horizontal: 16)),
         onPressed: () => _doe('aanmelden'),
         child: const Text('Aanmelden'),
       );
     } else if (vanMij || mij.isAdmin) {
       actie = OutlinedButton(
-        style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 14)),
+        style: OutlinedButton.styleFrom(
+            minimumSize: const Size(44, 42),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            backgroundColor: Colors.transparent,
+            foregroundColor: voor,
+            side: BorderSide(color: dk ? const Color(0xFF6A6A6A) : K.tekst, width: 1.5)),
         onPressed: () async {
           final ok = await bevestig(context, 'Afmelden', vanMij ? 'Wil je je afmelden voor deze dienst?' : 'Wil je ${d.naam} afmelden voor deze dienst?', ja: 'Afmelden');
           if (ok) _doe('afmelden');
@@ -259,16 +273,11 @@ class _DienstRijState extends State<DienstRij> {
     return Padding(
       padding: EdgeInsets.symmetric(vertical: widget.compact ? 6 : 10),
       child: Row(children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(color: buiten ? const Color(0xFFFFF1D6) : const Color(0xFFE4ECF7), borderRadius: BorderRadius.circular(12)),
-          child: Icon(buiten ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, color: buiten ? const Color(0xFFB45309) : K.blauwTekst, size: 20),
-        ),
+        RingIcoon(buiten ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, grootte: 42, kleur: voor),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(d.titel, style: tekst(15, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+            Text(d.titel, style: tekst(15, weight: FontWeight.w700, color: voor), overflow: TextOverflow.ellipsis),
             const SizedBox(height: 2),
             Row(children: [
               if (kleur != null) ...[
@@ -277,7 +286,7 @@ class _DienstRijState extends State<DienstRij> {
               ],
               Flexible(
                 child: Text('$tijd · $wie',
-                    style: tekst(13, color: d.open ? K.oranjeTekst : K.grijs), overflow: TextOverflow.ellipsis),
+                    style: tekst(13, color: d.open ? (dk ? K.perzik : K.oranjeTekst) : zacht, weight: d.open ? FontWeight.w600 : FontWeight.w400), overflow: TextOverflow.ellipsis),
               ),
             ]),
           ]),

@@ -3,31 +3,36 @@ import 'package:google_fonts/google_fonts.dart';
 
 /// Kleuren van de stal-app.
 class K {
-  // Huisstijl van het stalbord: warm crème, donkere knoppen, groen als accent
-  static const groen = Color(0xFF1E2420);
-  static const donker = Color(0xFF14251A);
-  static const accent = Color(0xFF3E7B4C);
-  static const accentDonker = Color(0xFF2F6B3E);
-  static const tekst = Color(0xFF1E2420);
-  static const grijs = Color(0xFF5A615B);
-  static const lijn = Color(0xFFE4DED2);
-  static const achtergrond = Color(0xFFEFEBE2);
-  static const vlak = Color(0xFFE2DCCF);
+  // Huisstijl: lichtgrijs, zwarte panelen, zachte munt/lavendel/perzik-accenten
+  static const groen = Color(0xFF111111); // hoofdkleur: zwart
+  static const donker = Color(0xFF0B0B0B);
+  static const accent = Color(0xFF2F8C7B); // diep munt voor tekst en iconen
+  static const accentDonker = Color(0xFF111111);
+  static const tekst = Color(0xFF111111);
+  static const grijs = Color(0xFF6E6E6E);
+  static const lijn = Color(0xFFE2E2E2);
+  static const achtergrond = Color(0xFFEDEDED);
+  static const vlak = Color(0xFFE4E4E4);
+  static const paneel = Color(0xFF111111);
+  static const paneelVak = Color(0xFF1E1E1E);
+  static const munt = Color(0xFFCDE8E2);
+  static const lavendel = Color(0xFFE4D8F6);
+  static const perzik = Color(0xFFFBE0B4);
   static const weide = Color(0xFFDCE8D2);
   static const oranje = Color(0xFFC2410C);
-  static const oranjeTekst = Color(0xFFA6460F);
-  static const oranjeZacht = Color(0xFFFFF8F2);
-  static const geelZacht = Color(0xFFFFF2DA);
-  static const geelTekst = Color(0xFF8A5A12);
-  static const blauwZacht = Color(0xFFE2EBF7);
-  static const blauwTekst = Color(0xFF2F5A8A);
-  static const groenZacht = Color(0xFFE6F2E3);
-  static const groenTekst = Color(0xFF2E6B36);
+  static const oranjeTekst = Color(0xFF9A4A0C);
+  static const oranjeZacht = Color(0xFFFFF4E4);
+  static const geelZacht = Color(0xFFFBE0B4);
+  static const geelTekst = Color(0xFF7A4E0C);
+  static const blauwZacht = Color(0xFFE4D8F6);
+  static const blauwTekst = Color(0xFF4F3A7A);
+  static const groenZacht = Color(0xFFCDE8E2);
+  static const groenTekst = Color(0xFF1F6457);
   static const wit = Colors.white;
 }
 
-TextStyle kop(double size, {Color color = K.tekst, FontWeight weight = FontWeight.w700}) =>
-    GoogleFonts.fraunces(fontSize: size, fontWeight: weight == FontWeight.w600 ? FontWeight.w700 : weight, color: color, height: 1.1);
+TextStyle kop(double size, {Color color = K.tekst, FontWeight weight = FontWeight.w600}) =>
+    GoogleFonts.manrope(fontSize: size, fontWeight: weight == FontWeight.w700 ? FontWeight.w700 : FontWeight.w600, color: color, height: 1.1, letterSpacing: -size * 0.025);
 
 TextStyle tekst(double size, {Color color = K.tekst, FontWeight weight = FontWeight.w400}) =>
     GoogleFonts.inter(fontSize: size, fontWeight: weight, color: color);
@@ -45,18 +50,18 @@ ThemeData bouwThema() {
       foregroundColor: K.tekst,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleTextStyle: GoogleFonts.fraunces(fontSize: 22, fontWeight: FontWeight.w700, color: K.tekst),
+      titleTextStyle: GoogleFonts.manrope(fontSize: 20, fontWeight: FontWeight.w700, color: K.tekst),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: K.wit,
-      selectedColor: const Color(0xFFDCEBDD),
+      selectedColor: K.munt,
       side: const BorderSide(color: K.lijn),
       shape: const StadiumBorder(),
       labelStyle: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: K.tekst),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((s) => K.wit),
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? K.accent : const Color(0xFFCFC8BA)),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? K.accent : const Color(0xFFCFCFCF)),
       trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
     ),
     dividerColor: K.lijn,
@@ -67,15 +72,15 @@ ThemeData bouwThema() {
       filled: true,
       fillColor: K.wit,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: K.lijn)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: K.lijn)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: K.accentDonker, width: 2)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: K.lijn)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: K.lijn)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: K.accentDonker, width: 2)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: K.groen,
         foregroundColor: K.wit,
-        minimumSize: const Size(44, 48),
+        minimumSize: const Size(44, 52),
         shape: const StadiumBorder(),
         textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600),
       ),
@@ -85,11 +90,18 @@ ThemeData bouwThema() {
         foregroundColor: K.groen,
         minimumSize: const Size(44, 48),
         shape: const StadiumBorder(),
-        side: const BorderSide(color: Color(0xFFCFC8BA)),
+        side: const BorderSide(color: K.groen, width: 1.5),
         backgroundColor: K.wit,
         textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600),
       ),
     ),
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating, backgroundColor: K.paneel, shape: StadiumBorder()),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? K.paneel : K.wit),
+        foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? K.wit : K.tekst),
+        side: WidgetStateProperty.all(const BorderSide(color: K.groen, width: 1.5)),
+      ),
+    ),
   );
 }

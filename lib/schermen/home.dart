@@ -33,90 +33,141 @@ class HomeScherm extends StatelessWidget {
             final alle = dienstSnap.data ?? const <Dienst>[];
             final nu = DateTime.now();
             final vandaag = alle.where((d) => DateUtils.isSameDay(d.begintOp, nu)).toList();
-            final weekEind = nu.add(const Duration(days: 7));
-            final openWeek = alle.where((d) => d.open && d.begintOp.isAfter(nu) && d.begintOp.isBefore(weekEind)).length;
 
             return ListView(
-              padding: const EdgeInsets.fromLTRB(0, 0, 0, 120),
+              padding: const EdgeInsets.fromLTRB(16, 52, 16, 130),
               children: [
-                _Kop(
-                  stalNaam: Db.instellingen.value?.stalNaam ?? 'Onze stal',
-                  datum: toonDatum(nu),
-                  groet: '${_groet()}, ${p.voornaam}',
-                  paarden: paarden.length,
-                  vandaag: vandaag.length,
-                  open: openWeek,
-                ),
-                Transform.translate(
-                  offset: Offset.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Kaart(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Sectiekop('Diensten vandaag', actie: 'Alle diensten', onActie: () => naarTab(2)),
-                              if (vandaag.isEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 8),
-                                  child: Text('Vandaag staan er geen diensten in de agenda.', style: tekst(14, color: K.grijs)),
-                                ),
-                              for (final d in vandaag) DienstRij(dienst: d, compact: true),
-                            ],
-                          ),
+                // Kop: groet en profiel
+                Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Hoi, ${p.voornaam}!', style: kop(24, weight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text('${_groet()} · ${Db.instellingen.value?.stalNaam ?? 'Onze stal'}', style: tekst(14, color: K.grijs, weight: FontWeight.w500)),
+                    ]),
+                  ),
+                  Semantics(
+                    button: true,
+                    label: 'Mijn profiel',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfielScherm())),
+                      child: Container(
+                        width: 54,
+                        height: 54,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: K.tekst, width: 1.5)),
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(color: K.munt, shape: BoxShape.circle),
+                          child: Text(p.voornaam.isEmpty ? '?' : p.voornaam[0].toUpperCase(), style: kop(20, weight: FontWeight.w700)),
                         ),
-                        const SizedBox(height: 14),
-                        StreamBuilder<List<Mededeling>>(
-                          stream: Db.mededelingen(),
-                          builder: (context, s) {
-                            final lijst = (s.data ?? const <Mededeling>[]).take(3).toList();
-                            return Column(
-                              children: [for (final m in lijst) Padding(padding: const EdgeInsets.only(bottom: 10), child: MededelingKaart(m))],
+                      ),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 24),
+                // Groot getal: de ronde van nu
+                StreamBuilder<Set<String>>(
+                  stream: Db.vinkjes(),
+                  builder: (context, v) {
+                    final middag = nu.hour >= 13;
+                    final moment = middag ? 'middag' : 'ochtend';
+                    final inStal = paarden.where((x) => x.stalId != null).toList();
+                    final klaar = inStal.where((x) => (v.data ?? const {}).contains('$moment|${x.id}')).length;
+                    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${middag ? 'Middagronde' : 'Ochtendronde'} · ${toonDatum(nu)}', style: tekst(12.5, color: K.grijs, weight: FontWeight.w500)),
+                      const SizedBox(height: 4),
+                      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        Text('$klaar', style: kop(52, weight: FontWeight.w700)),
+                        Text('/${inStal.length}', style: kop(52, color: const Color(0xFFA8A8A8))),
+                        const SizedBox(width: 10),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(middag ? 'binnen' : 'buiten', style: tekst(14, weight: FontWeight.w600, color: K.grijs)),
+                        ),
+                      ]),
+                    ]);
+                  },
+                ),
+                const SizedBox(height: 16),
+                PilPaar(
+                  links: ('Stalbord', Icons.grid_view_outlined, () => naarTab(1), K.achtergrond),
+                  rechts: ('Diensten', Icons.calendar_today_outlined, () => naarTab(2), K.wit),
+                ),
+                const SizedBox(height: 16),
+                _WeekKaart(diensten: alle, naarDiensten: () => naarTab(2)),
+                const SizedBox(height: 12),
+                Paneel(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 2, 0, 8),
+                      child: Row(children: [
+                        Expanded(child: Text('Vandaag', style: kop(19, color: K.wit, weight: FontWeight.w700))),
+                        TextButton(
+                          onPressed: () => naarTab(2),
+                          child: Text('Alle diensten  ›', style: tekst(13, color: const Color(0xFFBDBDBD), weight: FontWeight.w600)),
+                        ),
+                      ]),
+                    ),
+                    if (vandaag.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                        child: Text('Vandaag staan er geen diensten in de agenda.', style: tekst(14, color: const Color(0xFFBDBDBD))),
+                      ),
+                    for (final d in vandaag)
+                      Padding(padding: const EdgeInsets.only(bottom: 8), child: PaneelRij(child: DienstRij(dienst: d, compact: true, donker: true))),
+                  ]),
+                ),
+                const SizedBox(height: 14),
+                StreamBuilder<List<Mededeling>>(
+                  stream: Db.mededelingen(),
+                  builder: (context, s) {
+                    final lijst = (s.data ?? const <Mededeling>[]).take(3).toList();
+                    return Column(
+                      children: [for (final m in lijst) Padding(padding: const EdgeInsets.only(bottom: 10), child: MededelingKaart(m))],
+                    );
+                  },
+                ),
+                const SizedBox(height: 4),
+                Sectiekop('Paarden', actie: 'Stalbord  ›', onActie: () => naarTab(1)),
+                SizedBox(
+                  height: 88,
+                  child: paarden.isEmpty
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: p.isAdmin
+                              ? OutlinedButton.icon(
+                                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaardFormulier())),
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('Eerste paard toevoegen'),
+                                )
+                              : Text('Er staan nog geen paarden in de app.', style: tekst(14, color: K.grijs)),
+                        )
+                      : ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: paarden.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 12),
+                          itemBuilder: (context, i) {
+                            final paard = paarden[i];
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaardScherm(paardId: paard.id))),
+                              child: SizedBox(
+                                width: 64,
+                                child: Column(children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: K.tekst, width: 1.5)),
+                                    child: PaardAvatar(paard, grootte: 54),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(paard.naam, style: tekst(12, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
+                                ]),
+                              ),
                             );
                           },
                         ),
-                        const SizedBox(height: 6),
-                        Sectiekop('Paarden', actie: 'Stalbord', onActie: () => naarTab(1)),
-                        SizedBox(
-                          height: 84,
-                          child: paarden.isEmpty
-                              ? Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: p.isAdmin
-                                      ? OutlinedButton.icon(
-                                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaardFormulier())),
-                                          icon: const Icon(Icons.add),
-                                          label: const Text('Eerste paard toevoegen'),
-                                        )
-                                      : Text('Er staan nog geen paarden in de app.', style: tekst(14, color: K.grijs)),
-                                )
-                              : ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: paarden.length,
-                                  separatorBuilder: (_, __) => const SizedBox(width: 14),
-                                  itemBuilder: (context, i) {
-                                    final paard = paarden[i];
-                                    return InkWell(
-                                      borderRadius: BorderRadius.circular(12),
-                                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaardScherm(paardId: paard.id))),
-                                      child: SizedBox(
-                                        width: 60,
-                                        child: Column(children: [
-                                          PaardAvatar(paard, grootte: 58),
-                                          const SizedBox(height: 4),
-                                          Text(paard.naam, style: tekst(12, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
-                                        ]),
-                                      ),
-                                    );
-                                  },
-                                ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               ],
             );
@@ -132,61 +183,92 @@ String toonDatum(DateTime d) {
   return s[0].toUpperCase() + s.substring(1);
 }
 
-class _Kop extends StatelessWidget {
-  final String stalNaam, datum, groet;
-  final int paarden, vandaag, open;
-  const _Kop({required this.stalNaam, required this.datum, required this.groet, required this.paarden, required this.vandaag, required this.open});
-
-  Widget _tegel(String getal, String label, {Color kleur = K.tekst}) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(18)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(getal, style: kop(24, color: kleur)),
-            const SizedBox(height: 2),
-            Text(label, style: tekst(12, color: K.grijs, weight: FontWeight.w500)),
-          ]),
-        ),
-      );
+/// Muntkleurige kaart met de diensten van deze week als staafjes:
+/// grijs = alle diensten, zwart = bezet.
+class _WeekKaart extends StatelessWidget {
+  final List<Dienst> diensten;
+  final VoidCallback naarDiensten;
+  const _WeekKaart({required this.diensten, required this.naarDiensten});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 48, 14, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(99)),
-              child: Text(datum, style: tekst(13, weight: FontWeight.w700)),
-            ),
-            const Spacer(),
-            Material(
-              color: K.wit,
-              shape: const CircleBorder(),
-              child: IconButton(
-                tooltip: 'Mijn profiel',
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfielScherm())),
-                icon: const Icon(Icons.person_outline_rounded, color: K.tekst),
+    final nu = DateTime.now();
+    final maandag = DateUtils.dateOnly(nu).subtract(Duration(days: nu.weekday - 1));
+    final dagen = [for (var i = 0; i < 7; i++) maandag.add(Duration(days: i))];
+    final totaal = [for (final d in dagen) diensten.where((x) => DateUtils.isSameDay(x.begintOp, d)).length];
+    final bezet = [for (final d in dagen) diensten.where((x) => DateUtils.isSameDay(x.begintOp, d) && !x.open).length];
+    final hoogste = totaal.fold<int>(1, (a, b) => b > a ? b : a);
+    final open = totaal.fold<int>(0, (a, b) => a + b) - bezet.fold<int>(0, (a, b) => a + b);
+    const letters = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(color: K.munt, borderRadius: BorderRadius.circular(30)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.calendar_today_outlined, size: 16),
+          const SizedBox(width: 6),
+          Expanded(child: Text('Diensten deze week', style: tekst(14, weight: FontWeight.w700))),
+          Material(
+            color: K.lavendel,
+            shape: const StadiumBorder(),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: naarDiensten,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Text(open == 0 ? 'Alles bezet' : '$open open  ›', style: tekst(12.5, weight: FontWeight.w700)),
               ),
             ),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 120,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (var i = 0; i < 7; i++)
+              Expanded(
+                child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  SizedBox(
+                    height: 96,
+                    width: 30,
+                    child: Stack(alignment: Alignment.bottomCenter, children: [
+                      Container(
+                        height: totaal[i] == 0 ? 10 : 96 * totaal[i] / hoogste,
+                        decoration: BoxDecoration(color: const Color(0x33111111), borderRadius: BorderRadius.circular(99)),
+                      ),
+                      if (bezet[i] > 0)
+                        Container(
+                          height: (96 * bezet[i] / hoogste).clamp(30, 96).toDouble(),
+                          alignment: Alignment.topCenter,
+                          padding: const EdgeInsets.only(top: 6),
+                          decoration: BoxDecoration(
+                            color: K.paneel,
+                            borderRadius: BorderRadius.circular(99),
+                            border: DateUtils.isSameDay(dagen[i], nu) ? Border.all(color: K.wit, width: 2) : null,
+                          ),
+                          child: Text('${bezet[i]}', style: tekst(10.5, color: K.wit, weight: FontWeight.w700)),
+                        ),
+                    ]),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(letters[i],
+                      style: tekst(11.5, weight: DateUtils.isSameDay(dagen[i], nu) ? FontWeight.w800 : FontWeight.w500, color: DateUtils.isSameDay(dagen[i], nu) ? K.tekst : K.grijs)),
+                ]),
+              ),
           ]),
-          const SizedBox(height: 14),
-          Text(groet, style: kop(34)),
-          const SizedBox(height: 4),
-          Text(stalNaam, style: tekst(15, color: K.grijs, weight: FontWeight.w500)),
-          const SizedBox(height: 16),
-          Row(children: [
-            _tegel('$paarden', 'paarden'),
-            const SizedBox(width: 8),
-            _tegel('$vandaag', 'diensten vandaag'),
-            const SizedBox(width: 8),
-            _tegel('$open', 'open deze week', kleur: K.oranjeTekst),
-          ]),
-        ],
-      ),
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          Container(width: 22, height: 8, decoration: BoxDecoration(color: K.paneel, borderRadius: BorderRadius.circular(99))),
+          const SizedBox(width: 6),
+          Text('bezet', style: tekst(11.5, color: K.grijs, weight: FontWeight.w600)),
+          const SizedBox(width: 14),
+          Container(width: 22, height: 8, decoration: BoxDecoration(color: const Color(0x33111111), borderRadius: BorderRadius.circular(99))),
+          const SizedBox(width: 6),
+          Text('open', style: tekst(11.5, color: K.grijs, weight: FontWeight.w600)),
+        ]),
+      ]),
     );
   }
 }
@@ -202,27 +284,21 @@ class MededelingKaart extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF7E8),
-        border: Border.all(color: const Color(0xFFF3D9A6)),
-        borderRadius: BorderRadius.circular(20),
+        color: K.lavendel,
+        borderRadius: BorderRadius.circular(26),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(color: const Color(0xFFFDE7BE), borderRadius: BorderRadius.circular(10)),
-            child: Icon(m.vastgepind ? Icons.push_pin_rounded : Icons.campaign_outlined, size: 18, color: const Color(0xFF92400E)),
-          ),
+          RingIcoon(m.vastgepind ? Icons.push_pin_outlined : Icons.campaign_outlined, grootte: 38),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Mededeling · $wanneer', style: tekst(12, color: K.geelTekst, weight: FontWeight.w500)),
+              Text('Mededeling · $wanneer', style: tekst(12, color: K.blauwTekst, weight: FontWeight.w600)),
               const SizedBox(height: 2),
               Text(m.titel, style: tekst(15, weight: FontWeight.w600)),
               const SizedBox(height: 4),
-              Text(m.bericht, style: tekst(13, color: const Color(0xFF4A3B22)).copyWith(height: 1.45)),
+              Text(m.bericht, style: tekst(13, color: const Color(0xFF3A3346)).copyWith(height: 1.45)),
             ]),
           ),
           if (acties != null) acties!,

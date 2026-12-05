@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../db.dart';
@@ -13,16 +12,24 @@ import 'stal_bewerken.dart';
 
 /// Kleuren van het stalbord: warm en rustig.
 class _SB {
-  static const achtergrond = Color(0xFFEFEBE2);
-  static const tekst = Color(0xFF1E2420);
-  static const grijs = Color(0xFF5A615B);
-  static const lijn = Color(0xFFDCD6C9);
-  static const groen = Color(0xFF3E7B4C);
-  static const letOpAchter = Color(0xFFFBEBD6);
-  static const letOpTekst = Color(0xFF8A4B0B);
+  static const achtergrond = K.achtergrond;
+  static const tekst = K.tekst;
+  static const grijs = K.grijs;
+  static const lijn = Color(0xFFD6D6D6);
+  static const groen = K.paneel;
+  static const letOpAchter = K.perzik;
+  static const letOpTekst = Color(0xFF3B2A10);
 }
 
-TextStyle _titel(double size, {Color color = _SB.tekst}) => GoogleFonts.fraunces(fontSize: size, fontWeight: FontWeight.w700, color: color, height: 1.05);
+TextStyle _titel(double size, {Color color = _SB.tekst}) => kop(size, color: color, weight: FontWeight.w700);
+
+/// Achtergrond van het dekenlabel op het zwarte vlak van een tegel.
+Color _dekenVlak(DekenSoort s) => switch (s) {
+      DekenSoort.geen => K.paneelVak,
+      DekenSoort.regen => K.munt,
+      DekenSoort.licht => K.lavendel,
+      DekenSoort.warm => K.perzik,
+    };
 
 /// Het stalbord: alle paarden als fototegels, in de volgorde van de stal,
 /// met wat ze nu nodig hebben (deken en voer) en een vinkje voor de ronde.
@@ -200,12 +207,17 @@ class _StalbordSchermState extends State<StalbordScherm> {
               tween: Tween(end: totaal == 0 ? 0 : klaar / totaal),
               duration: const Duration(milliseconds: 400),
               curve: Curves.easeOutCubic,
-              builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 10, backgroundColor: _SB.lijn, color: _SB.groen),
+              builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 12, backgroundColor: K.wit, color: K.paneel),
             ),
           ),
         ),
         const SizedBox(height: 16),
-        _Schakelaar(middag: _middag, onWissel: (m) => setState(() => _middag = m)),
+        PilPaar(
+          links: ('Ochtend', Icons.wb_sunny_outlined, () => setState(() => _middag = false), K.perzik),
+          rechts: ('Middag', Icons.nightlight_outlined, () => setState(() => _middag = true), K.munt),
+          linksAan: !_middag,
+          rechtsAan: _middag,
+        ),
         const SizedBox(height: 12),
         SizedBox(
           height: 40,
@@ -345,8 +357,8 @@ class _Tegel extends StatelessWidget {
       duration: const Duration(milliseconds: 250),
       opacity: klaar ? 0.55 : 1,
       child: Material(
-        color: K.wit,
-        borderRadius: BorderRadius.circular(22),
+        color: K.paneel,
+        borderRadius: BorderRadius.circular(26),
         clipBehavior: Clip.antiAlias,
         elevation: 0,
         child: InkWell(
@@ -385,14 +397,18 @@ class _Tegel extends StatelessWidget {
                           onTap: onVink,
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 200),
-                            width: 44,
-                            height: 44,
+                            width: 46,
+                            height: 46,
+                            padding: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
-                              color: klaar ? _SB.groen : K.wit,
+                              color: klaar ? K.paneel : K.wit,
                               shape: BoxShape.circle,
-                              boxShadow: const [BoxShadow(color: Color(0x29172318), blurRadius: 8, offset: Offset(0, 2))],
+                              boxShadow: const [BoxShadow(color: Color(0x29000000), blurRadius: 8, offset: Offset(0, 2))],
                             ),
-                            child: Icon(Icons.check_rounded, color: klaar ? K.wit : const Color(0xFF9AA19A), size: 24),
+                            child: Container(
+                              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: klaar ? K.wit : K.paneel, width: 1.5)),
+                              child: Icon(Icons.check_rounded, color: klaar ? K.wit : K.paneel, size: 22),
+                            ),
                           ),
                         ),
                       ),
@@ -404,23 +420,35 @@ class _Tegel extends StatelessWidget {
                 physics: const NeverScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(paard.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: _titel(20)),
+                  Text(paard.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: _titel(19, color: K.wit)),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(4, 3, 10, 3),
+                    decoration: BoxDecoration(color: _dekenVlak(soort), borderRadius: BorderRadius.circular(99)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Container(
+                        width: 26,
+                        height: 22,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(99)),
+                        child: DekenIcoon(soort, breedte: 18),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(kortDeken(deken),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tekst(12.5, weight: FontWeight.w800, color: soort == DekenSoort.geen ? const Color(0xFFBDBDBD) : K.tekst)),
+                      ),
+                    ]),
+                  ),
                   const SizedBox(height: 6),
-                  Row(children: [
-                    DekenIcoon(soort, breedte: 26),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(kortDeken(deken),
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(13, weight: FontWeight.w800, color: dekenKleuren[soort]!.$2)),
-                    ),
-                  ]),
-                  const SizedBox(height: 4),
-                  Text(voer, maxLines: 2, overflow: TextOverflow.ellipsis, style: tekst(12, color: _SB.grijs).copyWith(height: 1.35)),
+                  Text(voer, maxLines: 2, overflow: TextOverflow.ellipsis, style: tekst(12, color: const Color(0xFFB5B5B5)).copyWith(height: 1.35)),
                   if (letOp.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(color: _SB.letOpAchter, borderRadius: BorderRadius.circular(6)),
+                      decoration: BoxDecoration(color: _SB.letOpAchter, borderRadius: BorderRadius.circular(10)),
                       child: Text(letOp, maxLines: 2, overflow: TextOverflow.ellipsis, style: tekst(11.5, weight: FontWeight.w700, color: _SB.letOpTekst)),
                     ),
                   ],
@@ -450,8 +478,8 @@ class _VrijeTegel extends StatelessWidget {
       label: 'Stal ${stal.nummer}, vrij',
       excludeSemantics: true,
       child: Material(
-        color: const Color(0x80FFFFFF),
-        borderRadius: BorderRadius.circular(22),
+        color: K.wit,
+        borderRadius: BorderRadius.circular(26),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -463,8 +491,8 @@ class _VrijeTegel extends StatelessWidget {
                 height: _fotoHoogte,
                 child: Stack(fit: StackFit.expand, children: [
                   const ColoredBox(
-                    color: Color(0xFFE6E0D4),
-                    child: Icon(Icons.add_rounded, size: 44, color: Color(0xFFB3AC9D)),
+                    color: Color(0xFFE6E6E6),
+                    child: Center(child: RingIcoon(Icons.add_rounded, grootte: 52, kleur: Color(0xFF8A8A8A))),
                   ),
                   Positioned(
                     left: 10,
@@ -491,52 +519,6 @@ class _VrijeTegel extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Schakelaar extends StatelessWidget {
-  final bool middag;
-  final ValueChanged<bool> onWissel;
-  const _Schakelaar({required this.middag, required this.onWissel});
-
-  @override
-  Widget build(BuildContext context) {
-    Widget knop(bool m, String label, IconData icoon) {
-      final aan = middag == m;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: aan,
-          child: GestureDetector(
-            onTap: () => onWissel(m),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              height: 42,
-              decoration: BoxDecoration(
-                color: aan ? K.wit : Colors.transparent,
-                borderRadius: BorderRadius.circular(11),
-                boxShadow: aan ? const [BoxShadow(color: Color(0x22172318), blurRadius: 4, offset: Offset(0, 1))] : null,
-              ),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(icoon, size: 17, color: aan ? _SB.tekst : _SB.grijs),
-                const SizedBox(width: 6),
-                Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(14, weight: FontWeight.w700, color: aan ? _SB.tekst : _SB.grijs))),
-              ]),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: const Color(0xFFE2DCCF), borderRadius: BorderRadius.circular(14)),
-      child: Row(children: [
-        knop(false, 'Ochtend · buiten', Icons.wb_sunny_outlined),
-        const SizedBox(width: 4),
-        knop(true, 'Middag · binnen', Icons.nightlight_outlined),
-      ]),
     );
   }
 }

@@ -48,9 +48,8 @@ class Kaart extends StatelessWidget {
         padding: padding,
         decoration: BoxDecoration(
           color: kleur,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(26),
           border: rand == null ? null : Border.all(color: rand!),
-          boxShadow: const [BoxShadow(color: Color(0x0F1E2420), blurRadius: 2, offset: Offset(0, 1))],
         ),
         child: child,
       );
@@ -60,7 +59,7 @@ class Pil extends StatelessWidget {
   final String label;
   final Color achter;
   final Color voor;
-  const Pil(this.label, {super.key, this.achter = const Color(0xFFF0F3EE), this.voor = const Color(0xFF3E4C42)});
+  const Pil(this.label, {super.key, this.achter = K.wit, this.voor = K.tekst});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -290,8 +289,8 @@ class Labelveld extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(color: achter, borderRadius: BorderRadius.circular(14)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: achter, borderRadius: BorderRadius.circular(22)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -309,7 +308,7 @@ class Labelveld extends StatelessWidget {
 void toonMelding(BuildContext context, String tekstje, {bool fout = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(tekstje),
-    backgroundColor: fout ? K.oranje : K.groen,
+    backgroundColor: fout ? K.oranje : K.paneel,
   ));
 }
 
@@ -326,4 +325,120 @@ Future<bool> bevestig(BuildContext context, String titel, String vraag, {String 
     ),
   );
   return r ?? false;
+}
+
+
+/// Rond icoon met een dunne rand, zoals in de rest van de app.
+class RingIcoon extends StatelessWidget {
+  final IconData icoon;
+  final double grootte;
+  final Color kleur;
+  final Color? vulling;
+  const RingIcoon(this.icoon, {super.key, this.grootte = 40, this.kleur = K.tekst, this.vulling});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: grootte,
+        height: grootte,
+        decoration: BoxDecoration(color: vulling, shape: BoxShape.circle, border: Border.all(color: kleur, width: 1.5)),
+        child: Icon(icoon, size: grootte * 0.48, color: kleur),
+      );
+}
+
+/// Zwart paneel met afgeronde hoeken.
+class Paneel extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  const Paneel({super.key, required this.child, this.padding = const EdgeInsets.all(14)});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: padding,
+        decoration: BoxDecoration(color: K.paneel, borderRadius: BorderRadius.circular(30)),
+        child: child,
+      );
+}
+
+/// Rij in een zwart paneel: iets lichter zwart, afgerond.
+class PaneelRij extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  const PaneelRij({super.key, required this.child, this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: K.paneelVak,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFF2C2C2C))),
+            child: child,
+          ),
+        ),
+      );
+}
+
+/// Twee knoppen als één geheel: links een omlijnde pil, rechts een gevulde,
+/// met een klein zwart knooppunt ertussen.
+class PilPaar extends StatelessWidget {
+  final (String, IconData, VoidCallback?, Color) links;
+  final (String, IconData, VoidCallback?, Color) rechts;
+  final bool linksAan, rechtsAan;
+  final IconData midden;
+  const PilPaar({super.key, required this.links, required this.rechts, this.linksAan = true, this.rechtsAan = true, this.midden = Icons.swap_horiz_rounded});
+
+  Widget _pil((String, IconData, VoidCallback?, Color) k, bool icoonLinks, bool aan) {
+    final (label, icoon, onTap, kleur) = k;
+    final inhoud = [
+      RingIcoon(icoon, grootte: 40, kleur: aan ? K.tekst : K.grijs, vulling: K.wit.withValues(alpha: aan ? 0.0 : 0.0)),
+      const SizedBox(width: 10),
+      Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(14.5, weight: FontWeight.w700, color: aan ? K.tekst : K.grijs))),
+    ];
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: aan,
+        label: label,
+        excludeSemantics: true,
+        child: Material(
+          color: aan ? kleur : K.wit,
+          shape: StadiumBorder(side: BorderSide(color: aan ? K.tekst : Colors.transparent, width: 1.5)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Container(
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              child: Row(
+                mainAxisAlignment: icoonLinks ? MainAxisAlignment.start : MainAxisAlignment.end,
+                children: icoonLinks ? inhoud : [const SizedBox(width: 8), ...inhoud.reversed],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(alignment: Alignment.center, children: [
+      Row(children: [
+        _pil(links, true, linksAan),
+        const SizedBox(width: 18),
+        _pil(rechts, false, rechtsAan),
+      ]),
+      IgnorePointer(
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(color: K.paneel, shape: BoxShape.circle, border: Border.all(color: K.achtergrond, width: 3)),
+          child: Icon(midden, size: 15, color: K.wit),
+        ),
+      ),
+    ]);
+  }
 }

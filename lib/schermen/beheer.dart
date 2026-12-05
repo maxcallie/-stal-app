@@ -114,6 +114,7 @@ class _BeheerSchermState extends State<BeheerScherm> {
     final maxAantal = verdeling.isEmpty ? 1 : math.max(1, verdeling.map((e) => e.$2).reduce(math.max));
     final schaalMax = math.max(maxAantal.toDouble(), gemiddeld * 1.4);
     return Kaart(
+      kleur: K.munt,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(child: Text('Verdeling ${DateFormat('MMMM', 'nl').format(_maand)}', style: kop(17))),
@@ -142,7 +143,7 @@ class _BeheerSchermState extends State<BeheerScherm> {
                   return SizedBox(
                     height: 20,
                     child: Stack(alignment: Alignment.centerLeft, children: [
-                      Container(height: 12, decoration: BoxDecoration(color: const Color(0xFFEEF1EC), borderRadius: BorderRadius.circular(99))),
+                      Container(height: 12, decoration: BoxDecoration(color: const Color(0x99FFFFFF), borderRadius: BorderRadius.circular(99))),
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 500),
                         curve: Curves.easeOutCubic,
@@ -174,9 +175,9 @@ class _BeheerSchermState extends State<BeheerScherm> {
 
   /// (balkkleur, label, labelachtergrond, labeltekst)
   (Color, String, Color, Color) _status(int aantal, double gemiddeld) {
-    if (gemiddeld > 0 && aantal >= gemiddeld * 1.3) return (const Color(0xFFE8772E), 'Veel', const Color(0xFFFDEBDD), const Color(0xFF9A3A0B));
-    if (gemiddeld > 0 && aantal <= gemiddeld * 0.7) return (const Color(0xFF3B82C4), 'Weinig', const Color(0xFFE3EEF9), const Color(0xFF24548A));
-    return (K.accent, 'Goed', const Color(0xFFE3F2E5), const Color(0xFF1E6B2C));
+    if (gemiddeld > 0 && aantal >= gemiddeld * 1.3) return (const Color(0xFFD9822B), 'Veel', K.perzik, K.tekst);
+    if (gemiddeld > 0 && aantal <= gemiddeld * 0.7) return (const Color(0xFF7A5FC0), 'Weinig', K.lavendel, K.tekst);
+    return (K.paneel, 'Goed', K.wit, K.tekst);
   }
 
   Widget _ledenKaart(String titel, List<Profiel> lijst) {

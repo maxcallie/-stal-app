@@ -94,17 +94,22 @@ class PaardScherm extends StatelessWidget {
                           const SizedBox(height: 18),
                           Text('VOER', style: tekst(13, color: K.grijs, weight: FontWeight.w600).copyWith(letterSpacing: 0.4)),
                           const SizedBox(height: 8),
-                          _VoerRij(label: 'Ochtend', waarde: p.voerOchtend, icoon: Icons.wb_twilight_rounded),
-                          const SizedBox(height: 8),
-                          _VoerRij(label: 'Avond', waarde: p.voerAvond, icoon: Icons.dark_mode_outlined),
+                          Paneel(
+                            padding: const EdgeInsets.all(8),
+                            child: Column(children: [
+                              _VoerRij(label: 'Ochtend', waarde: p.voerOchtend, icoon: Icons.wb_twilight_rounded),
+                              const SizedBox(height: 8),
+                              _VoerRij(label: 'Avond', waarde: p.voerAvond, icoon: Icons.dark_mode_outlined),
+                            ]),
+                          ),
                           if ((p.bijzonderheden ?? '').trim().isNotEmpty) ...[
                             const SizedBox(height: 18),
                             Container(
                               width: double.infinity,
                               padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(color: const Color(0xFFFFF6EA), borderRadius: BorderRadius.circular(16)),
+                              decoration: BoxDecoration(color: K.perzik, borderRadius: BorderRadius.circular(22)),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text('LET OP', style: tekst(12, color: const Color(0xFF8A4B0B), weight: FontWeight.w800).copyWith(letterSpacing: 0.5)),
+                                Text('LET OP', style: tekst(12, color: const Color(0xFF5C3D0C), weight: FontWeight.w800).copyWith(letterSpacing: 0.5)),
                                 const SizedBox(height: 4),
                                 Text(p.bijzonderheden!.trim(), style: tekst(15, weight: FontWeight.w600).copyWith(height: 1.4)),
                               ]),
@@ -122,7 +127,7 @@ class PaardScherm extends StatelessWidget {
                                 }
                                 final wanneer = DateFormat('d MMMM, HH:mm', 'nl').format(p.bijgewerktOp!);
                                 return Text('Laatst aangepast${wie == null ? '' : ' door $wie'} · $wanneer',
-                                    style: tekst(12, color: const Color(0xFF6B776E)));
+                                    style: tekst(12, color: K.grijs));
                               },
                             ),
                         ]),
@@ -213,21 +218,14 @@ class _VoerRij extends StatelessWidget {
   const _VoerRij({required this.label, required this.waarde, required this.icoon});
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(18)),
+  Widget build(BuildContext context) => PaneelRij(
         child: Row(children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(color: K.groenZacht, borderRadius: BorderRadius.circular(12)),
-            child: Icon(icoon, color: K.groenTekst, size: 20),
-          ),
+          RingIcoon(icoon, grootte: 40, kleur: K.wit),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: tekst(12, color: K.grijs, weight: FontWeight.w500)),
-              Text(waarde, style: tekst(15, weight: FontWeight.w600)),
+              Text(label, style: tekst(12, color: const Color(0xFFADADAD), weight: FontWeight.w500)),
+              Text(waarde, style: tekst(15, weight: FontWeight.w700, color: K.wit)),
             ]),
           ),
         ]),

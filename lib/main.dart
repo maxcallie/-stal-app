@@ -324,10 +324,10 @@ class _ShellState extends State<Shell> {
       if (admin) const BeheerScherm(),
     ];
     final iconen = <(IconData, String)>[
-      (Icons.home_rounded, 'Home'),
-      (Icons.grid_view_rounded, 'Stalbord'),
-      (Icons.calendar_month_rounded, 'Diensten'),
-      if (admin) (Icons.bar_chart_rounded, 'Beheer'),
+      (Icons.home_outlined, 'Home'),
+      (Icons.grid_view_outlined, 'Stalbord'),
+      (Icons.calendar_today_outlined, 'Diensten'),
+      if (admin) (Icons.insights_rounded, 'Beheer'),
     ];
     if (_index >= paginas.length) _index = 0;
 
@@ -343,27 +343,37 @@ class _ShellState extends State<Shell> {
                 right: 0,
                 bottom: 22,
                 child: Center(
-                  child: Glas(
-                    donker: true,
-                    padding: const EdgeInsets.all(5),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: K.paneel,
+                      borderRadius: BorderRadius.circular(40),
+                      border: Border.all(color: K.achtergrond, width: 3),
+                      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 18, offset: Offset(0, 6))],
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         for (var i = 0; i < iconen.length; i++)
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
                             child: Tooltip(
                               message: iconen[i].$2,
-                              child: Material(
-                                color: i == _index ? K.achtergrond : Colors.transparent,
-                                shape: const CircleBorder(),
-                                child: InkWell(
-                                  customBorder: const CircleBorder(),
-                                  onTap: () => ga(i),
-                                  child: SizedBox(
-                                    width: 52,
-                                    height: 52,
-                                    child: Icon(iconen[i].$1, color: i == _index ? K.tekst : const Color(0xFFD3D8D0), semanticLabel: iconen[i].$2),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => ga(i),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  width: 56,
+                                  height: 56,
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(color: i == _index ? K.wit : Colors.transparent, shape: BoxShape.circle),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: i == _index ? K.paneel : Colors.transparent, width: 1.5),
+                                    ),
+                                    child: Icon(iconen[i].$1, size: 24, color: i == _index ? K.tekst : K.wit, semanticLabel: iconen[i].$2),
                                   ),
                                 ),
                               ),
