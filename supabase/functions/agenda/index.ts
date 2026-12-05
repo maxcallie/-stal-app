@@ -9,11 +9,15 @@
 // Benodigde secrets: GOOGLE_SERVICE_ACCOUNT (de volledige JSON-sleutel van het service-account)
 // en optioneel GOOGLE_CALENDAR_ID (anders instellingen.agenda_id).
 //
+// Is er een geheim iCal-adres ingesteld (tabel agenda_geheim, alleen voor beheerders),
+// dan leest sync de diensten uit die .ics-link. Dat kan alleen lezen, nooit schrijven.
+//
 // Staat instellingen.agenda_alleen_lezen aan (standaard), dan vraagt de functie bij Google
 // alleen leesrechten aan en weigert ze aanmelden en afmelden. Er wordt dan nooit iets
 // in de Google Agenda veranderd.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
+import ICAL from "npm:ical.js@1.5.0";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -136,13 +140,79 @@ async function agendaId(admin: SupabaseClient): Promise<string> {
   return id;
 }
 
+// ---------- iCal (.ics) lezen, inclusief herhalende afspraken en uitzonderingen ----------
+type IcalAfspraak = { id: string; titel: string; omschrijving: string; begin: string; eind: string | null };
+
+function leesIcal(tekst: string, van: Date, tot: Date): IcalAfspraak[] {
+  const comp = new ICAL.Component(ICAL.parse(tekst));
+  for (const tz of comp.getAllSubcomponents("vtimezone")) {
+    try { ICAL.TimezoneService.register(tz); } catch (_) { /* al bekend */ }
+  }
+  const hoofd = new Map<string, any>();
+  const uitzonderingen: any[] = [];
+  for (const ve of comp.getAllSubcomponents("vevent")) {
+    const ev = new ICAL.Event(ve);
+    if (ev.isRecurrenceException()) uitzonderingen.push(ev);
+    else hoofd.set(ev.uid, ev);
+  }
+  const losse: any[] = [];
+  for (const ex of uitzonderingen) {
+    const m = hoofd.get(ex.uid);
+    if (m) m.relateException(ex); else losse.push(ex);
+  }
+  // Zelfde id's als Google gebruikt, zodat aanmelden later via de Google-koppeling kan
+  const basisId = (uid: string) => String(uid).replace(/@google\.com$/, "");
+  const compact = (t: any) => {
+    if (t.isDate) return t.toString().replace(/-/g, "");
+    let s = t.convertToZone(ICAL.Timezone.utcTimezone).toString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+    if (!s.endsWith("Z")) s += "Z";
+    return s;
+  };
+  const uit: IcalAfspraak[] = [];
+  const voegToe = (item: any, start: any, eind: any, id: string) => {
+    const b = start.toJSDate();
+    if (b < van || b > tot) return;
+    if (String(item.component.getFirstPropertyValue("status") ?? "").toUpperCase() === "CANCELLED") return;
+    uit.push({
+      id,
+      titel: item.summary ?? "",
+      omschrijving: item.description ?? "",
+      begin: b.toISOString(),
+      eind: eind ? eind.toJSDate().toISOString() : null,
+    });
+  };
+  for (const ev of [...hoofd.values(), ...losse]) {
+    if (ev.isRecurring() && !ev.isRecurrenceException()) {
+      const it = ev.iterator();
+      let volgende: any;
+      let n = 0;
+      while ((volgende = it.next()) && n++ < 5000) {
+        if (volgende.toJSDate() > tot) break;
+        const d = ev.getOccurrenceDetails(volgende);
+        voegToe(d.item, d.startDate, d.endDate, `${basisId(ev.uid)}_${compact(d.recurrenceId)}`);
+      }
+    } else if (ev.isRecurrenceException()) {
+      voegToe(ev, ev.startDate, ev.endDate, `${basisId(ev.uid)}_${compact(ev.recurrenceId)}`);
+    } else {
+      voegToe(ev, ev.startDate, ev.endDate, basisId(ev.uid));
+    }
+  }
+  return uit;
+}
+
+async function icalAdres(admin: SupabaseClient): Promise<string | null> {
+  const { data } = await admin.from("agenda_geheim").select("ical_url").eq("id", 1).maybeSingle();
+  const url = (data?.ical_url ?? "").trim();
+  return url || null;
+}
+
 // ---------- Acties ----------
 async function sync(admin: SupabaseClient, forceer: boolean) {
   const { data: inst } = await admin.from("instellingen").select("*").eq("id", 1).single();
   if (!forceer && inst?.laatste_sync && Date.now() - new Date(inst.laatste_sync).getTime() < 120_000) {
     return { overgeslagen: true, laatste_sync: inst.laatste_sync };
   }
-  const kalender = encodeURIComponent(await agendaId(admin));
+  const ical = await icalAdres(admin);
   const van = new Date(); van.setDate(1); van.setMonth(van.getMonth() - 1); van.setHours(0, 0, 0, 0);
   const tot = new Date(Date.now() + 60 * 24 * 3600 * 1000);
   const buiten = woorden(inst?.woorden_buiten ?? "buiten");
@@ -150,6 +220,34 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
   const { data: profielen } = await admin.from("profielen").select("*").eq("goedgekeurd", true);
 
   const rijen: any[] = [];
+  const syncTijd = new Date().toISOString();
+  if (ical) {
+    const adres = ical.replace(/^webcal:/i, "https:");
+    if (!/^https:\/\//i.test(adres)) throw new Fout(400, "Het iCal-adres moet met https:// beginnen");
+    const res = await fetch(adres);
+    if (!res.ok) throw new Fout(502, `iCal-adres gaf ${res.status}. Klopt de link nog?`);
+    const tekst = await res.text();
+    if (!tekst.includes("BEGIN:VCALENDAR")) throw new Fout(502, "De link geeft geen agenda terug. Gebruik het geheime adres in iCal-indeling (.ics).");
+    for (const a of leesIcal(tekst, van, tot)) {
+      const soort = soortVan(a.titel, buiten, binnen);
+      if (!soort) continue;
+      const omschrijving = platteTekst(a.omschrijving);
+      const naam = omschrijving.split("\n")[0].trim();
+      rijen.push({
+        google_event_id: a.id,
+        soort,
+        titel: a.titel,
+        begint_op: a.begin,
+        eindigt_op: a.eind,
+        naam: naam || null,
+        omschrijving: omschrijving || null,
+        kleur_id: null,
+        profiel_id: naam ? vindProfiel(profielen ?? [], null, naam) : null,
+        gesynct_op: syncTijd,
+      });
+    }
+  } else {
+  const kalender = encodeURIComponent(await agendaId(admin));
   let pageToken: string | undefined;
   do {
     const q = new URLSearchParams({
@@ -174,24 +272,25 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
         omschrijving: omschrijving || null,
         kleur_id: ev.colorId ?? null,
         profiel_id: naam || ev.colorId ? vindProfiel(profielen ?? [], ev.colorId ?? null, naam) : null,
-        gesynct_op: new Date().toISOString(),
+        gesynct_op: syncTijd,
       });
     }
     pageToken = res.nextPageToken;
   } while (pageToken);
+  }
 
   if (rijen.length) {
     const { error } = await admin.from("diensten").upsert(rijen, { onConflict: "google_event_id" });
     if (error) throw new Fout(500, error.message);
   }
   // Diensten in dit venster die niet meer in de agenda staan: weg
-  const ids = rijen.map((r) => r.google_event_id);
-  let del = admin.from("diensten").delete().gte("begint_op", van.toISOString()).lte("begint_op", tot.toISOString());
-  if (ids.length) del = del.not("google_event_id", "in", `(${ids.map((i) => `"${i}"`).join(",")})`);
-  await del;
+  // (alles wat deze ronde niet is bijgewerkt)
+  await admin.from("diensten").delete()
+    .gte("begint_op", van.toISOString()).lte("begint_op", tot.toISOString())
+    .or(`gesynct_op.is.null,gesynct_op.lt.${syncTijd}`);
   const nu = new Date().toISOString();
-  await admin.from("instellingen").update({ laatste_sync: nu }).eq("id", 1);
-  return { aantal: rijen.length, laatste_sync: nu };
+  await admin.from("instellingen").update({ laatste_sync: nu, agenda_bron: ical ? "ical" : "google" }).eq("id", 1);
+  return { aantal: rijen.length, laatste_sync: nu, bron: ical ? "ical" : "google" };
 }
 
 async function aanmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {

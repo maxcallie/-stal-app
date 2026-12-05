@@ -45,6 +45,18 @@ class Db {
     return instellingen.value;
   }
 
+  /// Geheim iCal-adres: alleen beheerders kunnen het lezen en wijzigen.
+  static Future<String?> laadIcal() async {
+    if (isDemo) return null;
+    final data = await sb.from('agenda_geheim').select('ical_url').eq('id', 1).maybeSingle();
+    return data?['ical_url'] as String?;
+  }
+
+  static Future<void> bewaarIcal(String? url) async {
+    if (isDemo) return;
+    await sb.from('agenda_geheim').upsert({'id': 1, 'ical_url': url, 'bijgewerkt_op': DateTime.now().toUtc().toIso8601String()});
+  }
+
   static Future<void> bewaarInstellingen(Map<String, dynamic> velden) async {
     if (isDemo) return;
     await sb.from('instellingen').update(velden).eq('id', 1);

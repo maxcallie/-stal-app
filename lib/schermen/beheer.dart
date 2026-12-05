@@ -340,11 +340,21 @@ class _InstellingenState extends State<_Instellingen> {
   late final _buiten = TextEditingController(text: _inst?.woordenBuiten ?? 'buiten');
   late final _binnen = TextEditingController(text: _inst?.woordenBinnen ?? 'binnen');
   late bool _alleenLezen = _inst?.alleenLezen ?? true;
+  final _ical = TextEditingController();
+  bool _icalZien = false;
   bool _bezig = false;
 
   @override
+  void initState() {
+    super.initState();
+    Db.laadIcal().then((u) {
+      if (mounted && u != null) setState(() => _ical.text = u);
+    }).catchError((_) {});
+  }
+
+  @override
   void dispose() {
-    for (final c in [_stalNaam, _agenda, _buiten, _binnen]) {
+    for (final c in [_stalNaam, _agenda, _buiten, _binnen, _ical]) {
       c.dispose();
     }
     super.dispose();
@@ -353,6 +363,11 @@ class _InstellingenState extends State<_Instellingen> {
   Future<void> _bewaarEnSync() async {
     setState(() => _bezig = true);
     try {
+      final ical = _ical.text.trim();
+      if (ical.isNotEmpty && !RegExp(r'^(https|webcal)://', caseSensitive: false).hasMatch(ical)) {
+        throw 'Het iCal-adres moet met https:// beginnen';
+      }
+      await Db.bewaarIcal(ical.isEmpty ? null : ical);
       await Db.bewaarInstellingen({
         'stal_naam': _stalNaam.text.trim().isEmpty ? 'Onze stal' : _stalNaam.text.trim(),
         'agenda_id': _agenda.text.trim().isEmpty ? null : _agenda.text.trim(),
@@ -378,9 +393,25 @@ class _InstellingenState extends State<_Instellingen> {
         TextField(controller: _stalNaam, decoration: const InputDecoration(labelText: 'Naam van de stal')),
         const SizedBox(height: 12),
         TextField(
+          controller: _ical,
+          obscureText: !_icalZien,
+          autocorrect: false,
+          decoration: InputDecoration(
+            labelText: 'Geheim iCal-adres (.ics)',
+            helperText: 'Google Agenda › Instellingen van de agenda › Agenda integreren › Geheim adres in iCal-indeling. Alleen beheerders zien dit.',
+            helperMaxLines: 3,
+            suffixIcon: IconButton(
+              tooltip: _icalZien ? 'Verbergen' : 'Tonen',
+              onPressed: () => setState(() => _icalZien = !_icalZien),
+              icon: Icon(_icalZien ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
           controller: _agenda,
           decoration: const InputDecoration(
-            labelText: 'Agenda-ID',
+            labelText: 'Agenda-ID (alleen nodig zonder iCal-adres)',
             helperText: 'Google Agenda › Instellingen van de agenda › Agenda integreren',
             hintText: 'iets@group.calendar.google.com',
           ),
