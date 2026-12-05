@@ -75,9 +75,12 @@ await test('vrije stal vullen', '&tab=1&tijd=ochtend', async (p) => {
 await test('paardenkaart openen', '&tab=1&tijd=ochtend', async (p) => {
   await tik(p, p.getByRole('button', { name: /^Bella, stal 1/ }).first());
   await p.screenshot({ path: 'schermen/13-paardenkaart.png' });
-  await tik(p, p.locator('[aria-label="Paard bewerken"], [aria-label*="bewerken"]').first());
+  await tik(p, p.getByRole('button', { name: 'Paard bewerken' }).first());
   await p.screenshot({ path: 'schermen/14-formulier.png' });
-  return (await p.getByText('Vachtkleur', { exact: false }).count()) >= 0 ? 'OK' : '?';
+  await p.mouse.wheel(0, 500);
+  await p.waitForTimeout(1000);
+  await p.screenshot({ path: 'schermen/14b-formulier-verder.png' });
+  return (await p.getByText(/bewerken/).count()) > 0 ? 'OK' : 'formulier niet gezien';
 });
 
 await test('stal indelen', '&tab=3', async (p) => {
@@ -85,7 +88,7 @@ await test('stal indelen', '&tab=3', async (p) => {
   await p.waitForTimeout(1200);
   await tik(p, p.getByRole('button', { name: /Stal indelen/ }).last());
   await p.screenshot({ path: 'schermen/15-indelen.png' });
-  return (await p.locator('flt-semantics:has-text("Rij toevoegen")').count()) > 0 ? 'OK' : 'scherm niet gezien';
+  return (await p.getByText(/Rij toevoegen/).count()) > 0 ? 'OK' : 'scherm niet gezien';
 });
 
 writeFileSync('schermen/log.txt', log.join('\n') + '\n');
