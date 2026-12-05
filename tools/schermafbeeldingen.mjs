@@ -33,15 +33,18 @@ for (const [naam, q] of schermen) {
   await p.close();
 }
 
-// Test 1: een stal aantikken in de 3D-kaart
+// Test 1: met een echte vinger op een stal in de 3D-kaart tikken (niet via de toegankelijkheidslaag)
 {
   const p = await open('&tab=1');
   try {
-    await p.getByRole('button', { name: 'Stal 4, vrij' }).click({ timeout: 10000 });
+    const knop = p.getByRole('button', { name: 'Stal 4, vrij' });
+    const vak = await knop.boundingBox({ timeout: 10000 });
+    log.push('Stal 4 vak: ' + JSON.stringify(vak));
+    await p.touchscreen.tap(vak.x + vak.width / 2, vak.y + vak.height / 2);
     await p.waitForTimeout(1500);
     await p.screenshot({ path: 'schermen/10-stal-aangetikt.png' });
     const ok = (await p.getByText('Stal 4 is vrij').count()) > 0;
-    log.push('TEST stal aantikken: ' + (ok ? 'OK' : 'paneel niet gezien'));
+    log.push('TEST stal aantikken (vinger): ' + (ok ? 'OK' : 'paneel niet gezien'));
   } catch (e) {
     log.push('TEST stal aantikken FOUT: ' + e.message.split('\n')[0]);
     await p.screenshot({ path: 'schermen/10-fout.png' });
@@ -53,10 +56,14 @@ for (const [naam, q] of schermen) {
 {
   const p = await open('&tab=1&stal=4');
   try {
-    await p.getByRole('button', { name: 'Paard toewijzen' }).click({ timeout: 10000 });
+    const toewijzen = p.getByRole('button', { name: 'Paard toewijzen' });
+    const tv = await toewijzen.boundingBox({ timeout: 10000 });
+    await p.touchscreen.tap(tv.x + tv.width / 2, tv.y + tv.height / 2);
     await p.waitForTimeout(1500);
     await p.screenshot({ path: 'schermen/11-toewijzen-lijst.png' });
-    await p.getByText('Fleur', { exact: true }).first().click({ timeout: 10000 });
+    const fleur = p.getByText('Fleur', { exact: true }).first();
+    await fleur.scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
+    await fleur.click({ timeout: 10000 });
     await p.waitForTimeout(2500);
     await p.screenshot({ path: 'schermen/12-na-toewijzen.png' });
     const ok = (await p.getByText('Stal 4 is vrij').count()) === 0;
