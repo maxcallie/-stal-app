@@ -61,7 +61,7 @@ for (const [naam, q] of schermen) {
     await p.touchscreen.tap(tv.x + tv.width / 2, tv.y + tv.height / 2);
     await p.waitForTimeout(1500);
     await p.screenshot({ path: 'schermen/11-toewijzen-lijst.png' });
-    const fleur = p.getByRole('button', { name: /^Fleur/ }).first();
+    const fleur = p.locator('[aria-label*="Fleur"], flt-semantics:has-text("Fleur")').last();
     const fv = await fleur.boundingBox({ timeout: 10000 });
     await p.touchscreen.tap(fv.x + fv.width / 2, fv.y + fv.height / 2);
     await p.waitForTimeout(2500);
@@ -70,6 +70,8 @@ for (const [naam, q] of schermen) {
     log.push('TEST paard toewijzen: ' + (ok ? 'OK' : 'stal nog vrij'));
   } catch (e) {
     log.push('TEST paard toewijzen FOUT: ' + e.message.split('\n')[0]);
+    const html = await p.evaluate(() => [...document.querySelectorAll('flt-semantics, [role], [aria-label]')].map((n) => `${n.tagName} role=${n.getAttribute('role')} label=${n.getAttribute('aria-label')} text=${(n.textContent || '').slice(0, 40)}`).filter((t) => t.includes('Fleur')).slice(0, 8).join(' | '));
+    log.push('DOM Fleur: ' + html);
     await p.screenshot({ path: 'schermen/12-fout.png' });
   }
   await p.close();
@@ -88,7 +90,7 @@ for (const [naam, q] of schermen) {
     const kv = await kies.boundingBox({ timeout: 10000 });
     await p.touchscreen.tap(kv.x + kv.width / 2, kv.y + kv.height / 2);
     await p.waitForTimeout(1200);
-    const fleur = p.getByRole('button', { name: /^Fleur/ }).first();
+    const fleur = p.locator('[aria-label*="Fleur"], flt-semantics:has-text("Fleur")').last();
     const fv = await fleur.boundingBox({ timeout: 10000 });
     await p.touchscreen.tap(fv.x + fv.width / 2, fv.y + fv.height / 2);
     await p.waitForTimeout(1500);
