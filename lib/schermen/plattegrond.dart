@@ -2174,15 +2174,18 @@ class _StalTegel extends StatelessWidget {
       inhoud.add(Container(
         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
         decoration: BoxDecoration(color: const Color(0xF2FFFFFF), borderRadius: BorderRadius.circular(99)),
-        child: Text(p.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(10.5, color: K.tekst, weight: FontWeight.w800)),
+        child: FittedBox(fit: BoxFit.scaleDown, child: Text(p.naam, maxLines: 1, style: tekst(10.5, color: K.tekst, weight: FontWeight.w800))),
       ));
       if (detail >= 1) {
         inhoud.add(const SizedBox(height: 2));
         inhoud.add(Container(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
           decoration: BoxDecoration(color: dekenNodig ? const Color(0xFF2F5A8A) : const Color(0xCCFFFFFF), borderRadius: BorderRadius.circular(4)),
-          child: Text(dekenNodig ? _kort(deken!) : 'Geen deken',
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(7, color: dekenNodig ? K.wit : K.grijs, weight: FontWeight.w800)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(dekenNodig ? _kort(deken!) : 'Geen deken',
+                maxLines: 1, style: tekst(7, color: dekenNodig ? K.wit : K.grijs, weight: FontWeight.w800)),
+          ),
         ));
       }
       if (detail >= 2 && (voer ?? '').trim().isNotEmpty) {
