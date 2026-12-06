@@ -1,3 +1,4 @@
+import 'package:google_fonts/google_fonts.dart';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -529,15 +530,16 @@ class StalplanLogo extends StatelessWidget {
   Widget build(BuildContext context) => Image.asset('assets/logo.png', width: grootte, height: grootte, semanticLabel: 'Stalplan');
 }
 
-/// Klein logo met naam, voor koppen.
+/// Woordmerk "stalplan." voor koppen.
 class StalplanMerk extends StatelessWidget {
   final double grootte;
   const StalplanMerk({super.key, this.grootte = 22});
 
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        StalplanLogo(grootte: grootte),
-        SizedBox(width: grootte * 0.35),
-        Text('Stalplan', style: kop(grootte * 0.72, weight: FontWeight.w700)),
-      ]);
+  Widget build(BuildContext context) => Semantics(
+        label: 'Stalplan',
+        child: ExcludeSemantics(
+          child: Text('stalplan.', style: GoogleFonts.manrope(fontSize: grootte * 0.9, fontWeight: FontWeight.w800, color: const Color(0xFF111111), height: 1.1, letterSpacing: -0.3)),
+        ),
+      );
 }
