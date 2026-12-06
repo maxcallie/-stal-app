@@ -123,11 +123,6 @@ class _StalbordSchermState extends State<StalbordScherm> {
       return _Tegel(
         paard: p,
         stal: s,
-        deken: _deken(p),
-        voer: _voer(p),
-        klaar: false,
-        middag: _middag,
-        onVink: null, // afvinken staat voorlopig uit
         onBewerk: admin ? () => bewerkStal(context, s, stallen, paarden) : null,
       );
     }
@@ -165,7 +160,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
       ));
       secties.add(_Raster(children: [
         for (final p in zonderStal)
-          _Tegel(paard: p, stal: null, deken: _deken(p), voer: _voer(p), klaar: false, middag: _middag, onVink: null),
+          _Tegel(paard: p, stal: null),
       ]));
     }
     if (stallen.isEmpty) {
@@ -191,47 +186,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
         ]),
         const SizedBox(height: 14),
         Text(Db.instellingen.value?.stalNaam ?? 'Stalbord', style: _titel(36)),
-        const SizedBox(height: 6),
-        Text(
-          totaal == 0
-              ? 'Nog geen paarden in een stal'
-              : '${_middag ? 'Middag · binnenzetten' : 'Ochtend · buitenzetten'} · $totaal paarden',
-          style: tekst(15, color: _SB.grijs, weight: FontWeight.w500),
-        ),
-        const SizedBox(height: 16),
-        PilPaar(
-          links: ('Ochtend', Icons.wb_sunny_outlined, () => setState(() => _middag = false), K.perzik),
-          rechts: ('Middag', Icons.nightlight_outlined, () => setState(() => _middag = true), K.munt),
-          linksAan: !_middag,
-          rechtsAan: _middag,
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              for (final (f, label) in [
-                (_Filter.alles, 'Alles'),
-                (_Filter.deken, 'Deken nodig'),
-                (_Filter.letOp, 'Let op'),
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: _Chip(
-                    label: '$label ${filterAantal[f]}',
-                    aan: _filter == f,
-                    onTap: () => setState(() => _filter = f),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (admin && stallen.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-            child: Text('Tip: houd een tegel ingedrukt om de stal aan te passen.', style: tekst(12.5, color: _SB.grijs)),
-          ),
+        const SizedBox(height: 4),
         ...secties,
       ],
     );
@@ -322,40 +277,70 @@ class _Raster extends StatelessWidget {
 }
 
 /// Alle tegels op het stalbord zijn even groot, met of zonder paard.
-const double _tegelHoogte = 318;
-const double _fotoHoogte = 160;
+const double _tegelHoogte = 382;
+const double _fotoHoogte = 132;
 
+/// Fototegel met per paard een ochtend- en een avondsectie (deken en voer).
 class _Tegel extends StatelessWidget {
   final Paard paard;
   final Stal? stal;
-  final String? deken;
-  final String voer;
-  final bool klaar, middag;
-  final VoidCallback? onVink;
   final VoidCallback? onBewerk;
-  const _Tegel({required this.paard, required this.stal, required this.deken, required this.voer, required this.klaar, required this.middag, required this.onVink, this.onBewerk});
+  const _Tegel({required this.paard, required this.stal, this.onBewerk});
+
+  Widget _sectie({required String titel, required IconData icoon, required Color kleur, required String? deken, required String voer}) {
+    final soort = dekenSoort(deken);
+    final heeftVoer = voer.trim().isNotEmpty;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Icon(icoon, size: 13, color: kleur),
+        const SizedBox(width: 5),
+        Text(titel, style: tekst(10.5, weight: FontWeight.w800, color: kleur).copyWith(letterSpacing: 0.6)),
+      ]),
+      const SizedBox(height: 5),
+      Container(
+        padding: const EdgeInsets.fromLTRB(4, 3, 10, 3),
+        decoration: BoxDecoration(color: _dekenVlak(soort), borderRadius: BorderRadius.circular(99)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 24,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(99)),
+            child: DekenIcoon(soort, breedte: 16),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(kortDeken(deken),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tekst(12, weight: FontWeight.w800, color: soort == DekenSoort.geen ? const Color(0xFFBDBDBD) : K.tekst)),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 4),
+      Text(heeftVoer ? voer : 'Voer niet ingevuld',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: tekst(11.5, color: heeftVoer ? const Color(0xFFC4C4C4) : const Color(0xFF7A7A7A))),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final soort = dekenSoort(deken);
     final letOp = (paard.bijzonderheden ?? '').trim();
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 250),
-      opacity: klaar ? 0.55 : 1,
-      child: Material(
-        color: K.paneel,
-        borderRadius: BorderRadius.circular(26),
-        clipBehavior: Clip.antiAlias,
-        elevation: 0,
-        child: InkWell(
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaardScherm(paardId: paard.id))),
-          onLongPress: onBewerk,
-          child: Semantics(
-            button: true,
-            label: '${paard.naam}${stal == null ? '' : ', stal ${stal!.nummer}'}',
-            child: SizedBox(
-              height: _tegelHoogte,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Material(
+      color: K.paneel,
+      borderRadius: BorderRadius.circular(26),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaardScherm(paardId: paard.id))),
+        onLongPress: onBewerk,
+        child: Semantics(
+          button: true,
+          label: '${paard.naam}${stal == null ? '' : ', stal ${stal!.nummer}'}',
+          child: SizedBox(
+            height: _tegelHoogte,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SizedBox(
                 height: _fotoHoogte,
                 child: Stack(fit: StackFit.expand, children: [
@@ -383,79 +368,32 @@ class _Tegel extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (onVink != null)
-                    Positioned(
-                      right: 8,
-                      top: 8,
-                      child: Semantics(
-                        button: true,
-                        label: klaar ? '${paard.naam} is klaar, terugzetten' : '${paard.naam} afvinken',
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          onTap: onVink,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            width: 46,
-                            height: 46,
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              color: klaar ? K.paneel : const Color(0xE6FFFFFF),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: const Color(0xCCFFFFFF)),
-                              boxShadow: const [BoxShadow(color: Color(0x29000000), blurRadius: 8, offset: Offset(0, 2))],
-                            ),
-                            child: Container(
-                              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: klaar ? K.wit : K.paneel, width: 1.5)),
-                              child: Icon(Icons.check_rounded, color: klaar ? K.wit : K.paneel, size: 22),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                 ]),
               ),
               Expanded(
                 child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(paard.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: _titel(19, color: K.wit)),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(4, 3, 10, 3),
-                    decoration: BoxDecoration(color: _dekenVlak(soort), borderRadius: BorderRadius.circular(99)),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(paard.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: _titel(19, color: K.wit)),
+                    const SizedBox(height: 10),
+                    _sectie(titel: 'OCHTEND', icoon: Icons.wb_sunny_outlined, kleur: K.perzik, deken: paard.dekenOchtend, voer: paard.voerOchtend),
+                    const SizedBox(height: 10),
+                    Container(height: 1, color: const Color(0x1FFFFFFF)),
+                    const SizedBox(height: 10),
+                    _sectie(titel: 'AVOND', icoon: Icons.nightlight_outlined, kleur: K.lavendel, deken: paard.dekenMiddag, voer: paard.voerAvond),
+                    if (letOp.isNotEmpty) ...[
+                      const SizedBox(height: 10),
                       Container(
-                        width: 26,
-                        height: 22,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(99)),
-                        child: DekenIcoon(soort, breedte: 18),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(color: _SB.letOpAchter, borderRadius: BorderRadius.circular(10)),
+                        child: Text(letOp, maxLines: 2, overflow: TextOverflow.ellipsis, style: tekst(11.5, weight: FontWeight.w700, color: _SB.letOpTekst)),
                       ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(kortDeken(deken),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tekst(12.5, weight: FontWeight.w800, color: soort == DekenSoort.geen ? const Color(0xFFBDBDBD) : K.tekst)),
-                      ),
-                    ]),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(voer, maxLines: 2, overflow: TextOverflow.ellipsis, style: tekst(12, color: const Color(0xFFB5B5B5)).copyWith(height: 1.35)),
-                  if (letOp.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(color: _SB.letOpAchter, borderRadius: BorderRadius.circular(10)),
-                      child: Text(letOp, maxLines: 2, overflow: TextOverflow.ellipsis, style: tekst(11.5, weight: FontWeight.w700, color: _SB.letOpTekst)),
-                    ),
-                  ],
-                ]),
+                    ],
+                  ]),
                 ),
               ),
             ]),
-            ),
           ),
         ),
       ),

@@ -8,6 +8,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../verdeling.dart';
 import '../widgets.dart';
+import 'deel_overzicht.dart';
 
 /// Maandoverzicht voor de beheerder: hoeveel diensten er waren, wie wat deed,
 /// wat er nog open staat en hoe de afgelopen maanden verliepen.
@@ -67,7 +68,13 @@ class _MaandOverzichtState extends State<MaandOverzicht> {
                     icon: const Icon(Icons.chevron_right_rounded),
                   ),
                 ]),
-                const SizedBox(height: 10),
+                const SizedBox(height: 4),
+                FilledButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DeelOverzichtScherm(maand: _maand, stand: stand, open: open))),
+                  icon: const Icon(Icons.ios_share_rounded),
+                  label: const Text('Delen als afbeelding'),
+                ),
+                const SizedBox(height: 12),
                 Row(children: [
                   _Tegel(getal: '${inMaand.length}', label: 'diensten'),
                   const SizedBox(width: 8),

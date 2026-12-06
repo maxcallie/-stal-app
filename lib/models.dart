@@ -97,6 +97,7 @@ class Paard {
   final String vacht;
   final bool bles;
   final String? bijzonderheden;
+  final String? geslacht; // ruin of merrie
 
   Paard({
     required this.id,
@@ -115,6 +116,7 @@ class Paard {
     this.vacht = 'bruin',
     this.bles = false,
     this.bijzonderheden,
+    this.geslacht,
   });
 
   factory Paard.fromMap(Map<String, dynamic> m) => Paard(
@@ -134,7 +136,10 @@ class Paard {
         vacht: m['vacht'] ?? 'bruin',
         bles: m['bles'] ?? false,
         bijzonderheden: m['bijzonderheden'],
+        geslacht: m['geslacht'],
       );
+
+  String? get geslachtLabel => switch (geslacht) { 'ruin' => 'Ruin', 'merrie' => 'Merrie', _ => null };
 
   String get initiaal => naam.isEmpty ? '?' : naam.characters.first.toUpperCase();
 }
@@ -310,8 +315,10 @@ class Stalgenoot {
   final String rol; // stalgenoot, bijrijder, agendabeheerder, beheerder
   final String? email;
   final String? profielId;
+  /// Uitzondering: telt (tijdelijk) niet mee voor de weidediensten.
+  final bool teltNietMee;
 
-  Stalgenoot({required this.id, required this.naam, this.bijnamen = const [], this.rol = 'stalgenoot', this.email, this.profielId});
+  Stalgenoot({required this.id, required this.naam, this.bijnamen = const [], this.rol = 'stalgenoot', this.email, this.profielId, this.teltNietMee = false});
 
   bool get isBijrijder => rol == 'bijrijder';
 
@@ -329,6 +336,7 @@ class Stalgenoot {
         rol: m['rol'] ?? 'stalgenoot',
         email: m['email'],
         profielId: m['profiel_id'],
+        teltNietMee: m['telt_niet_mee'] == true,
       );
 
   Map<String, dynamic> toMap() => {

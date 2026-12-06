@@ -134,6 +134,7 @@ class DemoData {
         'vacht': p.vacht,
         'bles': p.bles,
         'bijzonderheden': p.bijzonderheden,
+        'geslacht': p.geslacht,
       };
 
   static Map<String, dynamic> stalMap(Stal s) =>

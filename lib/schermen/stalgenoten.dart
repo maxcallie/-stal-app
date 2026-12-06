@@ -90,7 +90,8 @@ class _Rij extends StatelessWidget {
       if (s.rol == 'beheerder' || s.rol == 'agendabeheerder') s.rolLabel,
       if (eigen.isNotEmpty) 'Eigenaar van ${eigen.join(', ')}',
       if (rijdt.isNotEmpty) 'Rijdt ${rijdt.join(', ')}',
-      if (!s.isBijrijder && eigen.isEmpty) 'Nog geen paard: telt niet mee',
+      if (s.teltNietMee && !s.isBijrijder) 'Telt niet mee (uitzondering)',
+      if (!s.isBijrijder && !s.teltNietMee && eigen.isEmpty) 'Nog geen paard: telt niet mee',
       if (s.bijnamen.isNotEmpty) 'Ook: ${s.bijnamen.join(', ')}',
     ];
     return InkWell(
@@ -159,6 +160,7 @@ class _BewerkenState extends State<_Bewerken> {
   late final _bijnamen = TextEditingController(text: widget.s?.bijnamen.join(', '));
   late final _email = TextEditingController(text: widget.s?.email);
   late String _rol = widget.s?.rol ?? 'stalgenoot';
+  late bool _teltNietMee = widget.s?.teltNietMee ?? false;
   late final Set<String> _eigen = {for (final p in widget.paarden) if (widget.s != null && p.eigenaarId == widget.s!.id) p.id};
   late final Set<String> _rijdt = {
     for (final p in widget.paarden)
@@ -198,6 +200,7 @@ class _BewerkenState extends State<_Bewerken> {
         'bijnamen': bijnamen,
         'rol': _rol,
         'email': email.isEmpty ? null : email,
+        'telt_niet_mee': _rol != 'bijrijder' && _teltNietMee,
       });
       final eigen = _rol == 'bijrijder' ? <String>{} : _eigen;
       for (final p in widget.paarden) {
@@ -308,7 +311,15 @@ class _BewerkenState extends State<_Bewerken> {
             style: tekst(12.5, color: K.grijs),
           ),
           if (_rol != 'bijrijder') ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _teltNietMee,
+              onChanged: (v) => setState(() => _teltNietMee = v),
+              title: Text('Telt niet mee voor de weidediensten', style: tekst(14.5, weight: FontWeight.w700)),
+              subtitle: Text('Voor uitzonderlijke situaties. Zet dit weer uit als het voorbij is.', style: tekst(12.5, color: K.grijs)),
+            ),
+            const SizedBox(height: 10),
             Text('Eigenaar van', style: tekst(13, weight: FontWeight.w700, color: K.grijs)),
             const SizedBox(height: 6),
             if (widget.paarden.isEmpty) Text('Er staan nog geen paarden in de app.', style: tekst(13, color: K.grijs)),

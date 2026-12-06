@@ -214,9 +214,9 @@ class Db {
       DemoData.stalgenoten.value = [
         for (final s in DemoData.stalgenoten.value)
           if (s.id == stalgenootId)
-            Stalgenoot(id: s.id, naam: s.naam, bijnamen: s.bijnamen, rol: s.rol, email: s.email, profielId: profielId)
+            Stalgenoot(id: s.id, naam: s.naam, bijnamen: s.bijnamen, rol: s.rol, email: s.email, profielId: profielId, teltNietMee: s.teltNietMee)
           else if (s.profielId == profielId)
-            Stalgenoot(id: s.id, naam: s.naam, bijnamen: s.bijnamen, rol: s.rol, email: s.email)
+            Stalgenoot(id: s.id, naam: s.naam, bijnamen: s.bijnamen, rol: s.rol, email: s.email, teltNietMee: s.teltNietMee)
           else
             s
       ];

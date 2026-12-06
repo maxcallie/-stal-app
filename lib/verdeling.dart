@@ -82,7 +82,7 @@ class PersoonStand {
   double verwacht = 0;
   PersoonStand(this.stalgenoot, this.paarden);
   double get gedaan => buiten + binnen;
-  bool get telt => paarden > 0 && !stalgenoot.isBijrijder;
+  bool get telt => paarden > 0 && !stalgenoot.isBijrijder && !stalgenoot.teltNietMee;
   Label get label => labelVoor(gedaan, verwacht);
 }
 

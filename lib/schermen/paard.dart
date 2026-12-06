@@ -60,6 +60,7 @@ class PaardScherm extends StatelessWidget {
                                 const SizedBox(height: 8),
                                 Wrap(spacing: 6, runSpacing: 6, children: [
                                   if (p.ras != null && p.ras!.isNotEmpty) Pil(p.ras!, achter: K.wit),
+                                  if (p.geslachtLabel != null) Pil(p.geslachtLabel!, achter: K.wit),
                                   if (p.leeftijd != null) Pil('${p.leeftijd} jaar', achter: K.wit),
                                 ]),
                               ]),
@@ -86,7 +87,7 @@ class PaardScherm extends StatelessWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Labelveld(
-                                label: 'Middag · binnen',
+                                label: 'Avond · binnen',
                                 waarde: p.dekenMiddag ?? '',
                                 achter: K.blauwZacht,
                                 labelKleur: K.blauwTekst,
@@ -100,9 +101,9 @@ class PaardScherm extends StatelessWidget {
                           Paneel(
                             padding: const EdgeInsets.all(8),
                             child: Column(children: [
-                              _VoerRij(label: 'Ochtend', waarde: p.voerOchtend, icoon: Icons.wb_twilight_rounded),
+                              _VoerRij(label: 'Ochtend', waarde: p.voerOchtend.trim().isEmpty ? 'Niet ingevuld' : p.voerOchtend, icoon: Icons.wb_twilight_rounded),
                               const SizedBox(height: 8),
-                              _VoerRij(label: 'Avond', waarde: p.voerAvond, icoon: Icons.dark_mode_outlined),
+                              _VoerRij(label: 'Avond', waarde: p.voerAvond.trim().isEmpty ? 'Niet ingevuld' : p.voerAvond, icoon: Icons.dark_mode_outlined),
                             ]),
                           ),
                           if ((p.bijzonderheden ?? '').trim().isNotEmpty) ...[
@@ -266,6 +267,7 @@ class _PaardFormulierState extends State<PaardFormulier> {
   late String? _stalId = widget.paard?.stalId ?? widget.stalId;
   late String _vacht = widget.paard?.vacht ?? 'bruin';
   late bool _bles = widget.paard?.bles ?? false;
+  late String? _geslacht = widget.paard?.geslacht;
   Uint8List? _foto;
   String _fotoExt = 'png';
   bool _bezig = false;
@@ -302,8 +304,9 @@ class _PaardFormulierState extends State<PaardFormulier> {
         'leeftijd': int.tryParse(_leeftijd.text.trim()),
         'deken_ochtend': _leeg(_dekenO.text),
         'deken_middag': _leeg(_dekenM.text),
-        'voer_ochtend': _voerO.text.trim(),
-        'voer_avond': _voerA.text.trim(),
+        'voer_ochtend': _leeg(_voerO.text),
+        'voer_avond': _leeg(_voerA.text),
+        'geslacht': _geslacht,
         'stal_id': _stalId,
         'vacht': _vacht,
         'bles': _bles,
@@ -455,6 +458,17 @@ class _PaardFormulierState extends State<PaardFormulier> {
                       ),
                     ),
                   ]),
+                  const SizedBox(height: 12),
+                  Text('Geslacht', style: tekst(13, weight: FontWeight.w700, color: K.grijs)),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 8, children: [
+                    for (final (g, label) in const [('ruin', 'Ruin'), ('merrie', 'Merrie')])
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: _geslacht == g,
+                        onSelected: (aan) => setState(() => _geslacht = aan ? g : null),
+                      ),
+                  ]),
                   if (_admin) ...[
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String?>(
@@ -519,7 +533,7 @@ class _PaardFormulierState extends State<PaardFormulier> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _dekenM,
-                    decoration: const InputDecoration(labelText: 'Deken middag (binnen)', hintText: 'Bijv. staldeken 200g'),
+                    decoration: const InputDecoration(labelText: 'Deken avond (binnen)', hintText: 'Bijv. staldeken 200g'),
                   ),
                   const SizedBox(height: 22),
                   Text('Voer', style: kop(17)),
@@ -528,16 +542,14 @@ class _PaardFormulierState extends State<PaardFormulier> {
                     controller: _voerO,
                     maxLines: 2,
                     minLines: 1,
-                    decoration: const InputDecoration(labelText: 'Voer ochtend *'),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Voer ochtend is verplicht' : null,
+                    decoration: const InputDecoration(labelText: 'Voer ochtend'),
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _voerA,
                     maxLines: 2,
                     minLines: 1,
-                    decoration: const InputDecoration(labelText: 'Voer avond *'),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Voer avond is verplicht' : null,
+                    decoration: const InputDecoration(labelText: 'Voer avond'),
                   ),
                   const SizedBox(height: 22),
                   Text('Let op', style: kop(17)),

@@ -111,6 +111,7 @@ await test('stal lang indrukken', '&tab=1&tijd=ochtend', async (p) => {
 await test('maandoverzicht', '&tab=3', async (p) => {
   await tik(p, p.getByRole('button', { name: /Volledig maandoverzicht/ }).first());
   await p.screenshot({ path: 'schermen/19-maandoverzicht.png' });
+
   await p.mouse.wheel(0, 800);
   await p.waitForTimeout(1000);
   await p.screenshot({ path: 'schermen/19b-maandoverzicht-verder.png' });
@@ -135,6 +136,14 @@ await test('verdeling en stalgenoten', '&tab=3', async (p) => {
   await tik(p, p.getByText('Eva').first());
   await p.screenshot({ path: 'schermen/23-stalgenoot-bewerken.png' });
   return (await p.getByText(/Bijrijder van/).count()) > 0 ? 'OK' : 'blad niet gezien';
+});
+
+await test('delen als afbeelding', '&tab=3', async (p) => {
+  await tik(p, p.getByRole('button', { name: /Volledig maandoverzicht/ }).first());
+  await tik(p, p.getByRole('button', { name: /Delen als afbeelding/ }).first());
+  await p.waitForTimeout(2500);
+  await p.screenshot({ path: 'schermen/24-delen.png' });
+  return (await p.getByRole('button', { name: /^Delen$/ }).count()) > 0 ? 'OK' : 'knop niet klaar';
 });
 
 writeFileSync('schermen/log.txt', log.join('\n') + '\n');
