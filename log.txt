@@ -1,0 +1,9 @@
+TEST vrije stal vullen: Fleur niet in stal 4
+TEST paardenkaart openen: OK
+TEST stal indelen: boxen 12 -> 13, naam OK
+TEST stal lang indrukken: blad niet gezien
+TEST maandoverzicht: OK
+TEST agendalog: OK
+TEST verdeling en stalgenoten FOUT: locator.boundingBox: Timeout 10000ms exceeded.
+TEST delen als afbeelding: OK
+TEST teststal en platform: teststal OK, platform OK
