@@ -530,7 +530,7 @@ class _PaardFormulierState extends State<PaardFormulier> {
                     const SizedBox(height: 22),
                     Text('Eigenaar en bijrijders', style: kop(17)),
                     const SizedBox(height: 2),
-                    Text('De eigenaar telt mee in de verdeling van de diensten. Eigenaar en bijrijders mogen de dekens, het voer en de foto aanpassen.',
+                    Text('De eigenaar telt mee in de verdeling van de diensten. Eigenaar en bijrijders mogen de gegevens en de foto van dit paard aanpassen.',
                         style: tekst(13, color: K.grijs)),
                     const SizedBox(height: 10),
                     StreamBuilder<List<Stalgenoot>>(
