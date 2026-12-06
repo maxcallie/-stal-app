@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import 'models.dart';
 
 /// Wie deed welke dienst, en hoe verhoudt dat zich tot je eerlijke deel?
@@ -75,6 +77,8 @@ class PersoonStand {
   int paarden = 0; // paarden waarvoor diegene deze maand meetelde
   double buiten = 0, binnen = 0;
   double verwachtExact = 0;
+  /// Uitleg als het doel afwijkt, bijv. "Telt mee vanaf 15 dec".
+  final List<String> notities = [];
   PersoonStand(this.stalgenoot);
   double get gedaan => buiten + binnen;
   /// Doel: het eerlijke deel, altijd naar boven afgerond.
@@ -146,7 +150,29 @@ MaandStand maandStand(DateTime maand, List<Dienst> diensten, List<Stalgenoot> st
     if (meegeteld.contains(p.id) || p.teltOp(laatsteDag)) stand[p.eigenaarId]!.paarden++;
   }
 
-  final mensen = stand.values.where((p) => p.telt || p.gedaan > 0).toList()
+  // Notities: waarom wijkt iemands doel af?
+  final eersteDag = DateTime(maand.year, maand.month, 1);
+  String dag(DateTime d) => DateFormat('d MMM', 'nl').format(d).replaceAll('.', '');
+  for (final p in stand.values) {
+    if (p.stalgenoot.teltNietMee && !p.stalgenoot.isBijrijder) p.notities.add('Telt deze maand niet mee (uitzondering)');
+  }
+  for (final h in telbaar) {
+    final p = stand[h.eigenaarId]!;
+    final meer = telbaar.where((x) => x.eigenaarId == h.eigenaarId).length > 1;
+    final wie = meer ? ' (${h.naam})' : '';
+    final vanaf = h.teltMeeVanaf ?? h.opStalSinds;
+    if (vanaf != null && vanaf.isAfter(eersteDag) && !vanaf.isAfter(laatsteDag)) {
+      p.notities.add('Telt mee vanaf ${dag(vanaf)}$wie, dus een kleiner deel');
+    } else if (vanaf != null && vanaf.isAfter(laatsteDag)) {
+      p.notities.add('Telt pas mee vanaf ${dag(vanaf)}$wie');
+    }
+    final weg = h.vertrokkenOp;
+    if (weg != null && weg.isAfter(eersteDag) && !weg.isAfter(laatsteDag)) {
+      p.notities.add('${h.naam} vertrokken op ${dag(weg)}, dus een kleiner deel');
+    }
+  }
+
+  final mensen = stand.values.where((p) => p.telt || p.gedaan > 0 || p.notities.isNotEmpty).toList()
     ..sort((a, b) {
       final va = a.telt ? a.gedaan - a.verwacht : 99;
       final vb = b.telt ? b.gedaan - b.verwacht : 99;

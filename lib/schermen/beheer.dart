@@ -183,6 +183,15 @@ class _BeheerSchermState extends State<BeheerScherm> {
                     ),
                 ]),
               ),
+              for (final n in p.notities)
+                Padding(
+                  padding: const EdgeInsets.only(left: 84, top: 3),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.info_outline_rounded, size: 13, color: Color(0xFF2F8C7B))),
+                    const SizedBox(width: 4),
+                    Expanded(child: Text(n, style: tekst(11.5, color: const Color(0xFF2F6B5E), weight: FontWeight.w600))),
+                  ]),
+                ),
             ]),
           ),
         if (stand.onbekend.isNotEmpty) ...[
