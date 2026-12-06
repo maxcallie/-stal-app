@@ -219,6 +219,13 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
   if (!forceer && inst?.laatste_sync && Date.now() - new Date(inst.laatste_sync).getTime() < 120_000) {
     return { overgeslagen: true, laatste_sync: inst.laatste_sync };
   }
+  // Claim deze ronde, zodat twee mensen die tegelijk de app openen niet dubbel loggen
+  if (!forceer) {
+    const grens = new Date(Date.now() - 120_000).toISOString();
+    const { data: claim } = await admin.from("instellingen").update({ laatste_sync: new Date().toISOString() })
+      .eq("id", 1).or(`laatste_sync.is.null,laatste_sync.lt.${grens}`).select("id");
+    if (!claim || claim.length === 0) return { overgeslagen: true, laatste_sync: inst?.laatste_sync };
+  }
   const ical = await icalAdres(admin);
   const van = new Date(); van.setDate(1); van.setMonth(van.getMonth() - 12); van.setHours(0, 0, 0, 0);
   const tot = new Date(Date.now() + 60 * 24 * 3600 * 1000);
@@ -286,6 +293,9 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
   } while (pageToken);
   }
 
+  // Transactielog: vergelijk met wat er al stond, vóór het bijwerken
+  await logWijzigingen(admin, van, tot, rijen);
+
   if (rijen.length) {
     const { error } = await admin.from("diensten").upsert(rijen, { onConflict: "google_event_id" });
     if (error) throw new Fout(500, error.message);
@@ -298,6 +308,53 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
   const nu = new Date().toISOString();
   await admin.from("instellingen").update({ laatste_sync: nu, agenda_bron: ical ? "ical" : "google" }).eq("id", 1);
   return { aantal: rijen.length, laatste_sync: nu, bron: ical ? "ical" : "google" };
+}
+
+// Vergelijkt de nieuwe agenda met de diensten die al in de database stonden en
+// schrijft elke verandering weg in agenda_log. We zien alleen het verschil tussen
+// twee ophaalmomenten, niet wie het in Google heeft veranderd.
+async function logWijzigingen(admin: SupabaseClient, van: Date, tot: Date, rijen: any[]) {
+  const oud = new Map<string, any>();
+  for (let vanaf = 0; ; vanaf += 1000) {
+    const { data, error } = await admin.from("diensten")
+      .select("google_event_id, soort, titel, begint_op, naam")
+      .gte("begint_op", van.toISOString()).lte("begint_op", tot.toISOString())
+      .range(vanaf, vanaf + 999);
+    if (error) throw new Fout(500, error.message);
+    for (const d of data ?? []) oud.set(d.google_event_id, d);
+    if (!data || data.length < 1000) break;
+  }
+  if (oud.size === 0) return; // eerste keer ophalen: niets om mee te vergelijken
+
+  const vandaag = new Date(); vandaag.setHours(0, 0, 0, 0);
+  const log: any[] = [];
+  const regel = (soort: string, d: any, o: string | null, n: string | null) =>
+    log.push({ soort, google_event_id: d.google_event_id, dienst_soort: d.soort, dienst_titel: d.titel, dienst_begin: d.begint_op, oud: o, nieuw: n });
+  const zelfde = (a: string, b: string) => new Date(a).getTime() === new Date(b).getTime();
+
+  for (const r of rijen) {
+    const o = oud.get(r.google_event_id);
+    if (!o) {
+      // Nieuwe afspraak; oude data die alleen door een groter venster binnenkomt slaan we over
+      if (new Date(r.begint_op) >= vandaag) regel("nieuw", r, null, r.naam);
+      continue;
+    }
+    oud.delete(r.google_event_id);
+    const a = (o.naam ?? "").trim(), b = (r.naam ?? "").trim();
+    if (a.toLowerCase() !== b.toLowerCase()) {
+      if (!a) regel("genomen", r, null, b);
+      else if (!b) regel("vrijgegeven", r, a, null);
+      else regel("overgenomen", r, a, b);
+    }
+    if (!zelfde(o.begint_op, r.begint_op)) regel("verschoven", r, o.begint_op, r.begint_op);
+    if ((o.titel ?? "") !== (r.titel ?? "")) regel("gewijzigd", r, o.titel, r.titel);
+  }
+  // Wat over is, staat niet meer in de agenda
+  for (const o of oud.values()) regel("verwijderd", o, o.naam, null);
+
+  for (let i = 0; i < log.length; i += 500) {
+    await admin.from("agenda_log").insert(log.slice(i, i + 500));
+  }
 }
 
 async function aanmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
@@ -316,6 +373,9 @@ async function aanmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
   await admin.from("diensten").update({
     naam, kleur_id: nieuw.colorId ?? null, profiel_id: ik.id, gesynct_op: new Date().toISOString(),
   }).eq("id", dienstId);
+  await admin.from("agenda_log").insert({
+    soort: "genomen", google_event_id: d.google_event_id, dienst_soort: d.soort, dienst_titel: d.titel, dienst_begin: d.begint_op, nieuw: naam,
+  });
   return { ok: true };
 }
 
@@ -330,6 +390,9 @@ async function afmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
   await admin.from("diensten").update({
     naam: null, kleur_id: null, profiel_id: null, gesynct_op: new Date().toISOString(),
   }).eq("id", dienstId);
+  await admin.from("agenda_log").insert({
+    soort: "vrijgegeven", google_event_id: d.google_event_id, dienst_soort: d.soort, dienst_titel: d.titel, dienst_begin: d.begint_op, oud: d.naam,
+  });
   return { ok: true };
 }
 

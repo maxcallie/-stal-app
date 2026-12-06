@@ -117,5 +117,11 @@ await test('maandoverzicht', '&tab=3', async (p) => {
   return (await p.getByText(/Per persoon/).count()) > 0 ? 'OK' : 'niet gezien';
 });
 
+await test('agendalog', '&tab=3', async (p) => {
+  await tik(p, p.getByRole('button', { name: /Agendalog/ }).first());
+  await p.screenshot({ path: 'schermen/20-agendalog.png' });
+  return (await p.getByText(/nam over van/).count()) > 0 ? 'OK' : 'niet gezien';
+});
+
 writeFileSync('schermen/log.txt', log.join('\n') + '\n');
 await browser.close();

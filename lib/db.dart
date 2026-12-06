@@ -45,6 +45,13 @@ class Db {
     return instellingen.value;
   }
 
+  /// Transactielog van de agenda (alleen beheerders), nieuwste eerst.
+  static Future<List<AgendaLog>> agendaLog({int limiet = 500}) async {
+    if (isDemo) return DemoData.agendaLog();
+    final data = await sb.from('agenda_log').select().order('tijd', ascending: false).order('id', ascending: false).limit(limiet);
+    return [for (final m in data) AgendaLog.fromMap(m)];
+  }
+
   /// Geheim iCal-adres: alleen beheerders kunnen het lezen en wijzigen.
   static Future<String?> laadIcal() async {
     if (isDemo) return null;

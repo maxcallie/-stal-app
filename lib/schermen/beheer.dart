@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'home.dart';
 import 'indeling.dart';
+import 'agendalog.dart';
 import 'overzicht.dart';
 import 'paard.dart';
 
@@ -179,6 +180,12 @@ class _BeheerSchermState extends State<BeheerScherm> {
           },
           icon: const Icon(Icons.insights_rounded),
           label: const Text('Volledig maandoverzicht'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AgendaLogScherm())),
+          icon: const Icon(Icons.history_rounded),
+          label: const Text('Agendalog: alle wijzigingen'),
         ),
       ]),
     );

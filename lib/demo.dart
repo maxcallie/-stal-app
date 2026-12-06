@@ -173,4 +173,18 @@ class DemoData {
         bron.addListener(luister);
         c.onCancel = () => bron.removeListener(luister);
       });
+
+  static List<AgendaLog> agendaLog() {
+    final nu = DateTime.now();
+    DateTime d(int dag, int uur) => DateTime(nu.year, nu.month, nu.day + dag, uur);
+    return [
+      AgendaLog(id: 7, tijd: nu.subtract(const Duration(minutes: 12)), soort: 'genomen', dienstSoort: 'buiten', dienstTitel: 'Paarden Buitenzetten', dienstBegin: d(2, 8), nieuw: 'Sanne'),
+      AgendaLog(id: 6, tijd: nu.subtract(const Duration(hours: 2)), soort: 'overgenomen', dienstSoort: 'binnen', dienstTitel: 'Paarden Binnenzetten', dienstBegin: d(1, 17), oud: 'Tom', nieuw: 'Lisa'),
+      AgendaLog(id: 5, tijd: nu.subtract(const Duration(hours: 3)), soort: 'vrijgegeven', dienstSoort: 'buiten', dienstTitel: 'Paarden Buitenzetten', dienstBegin: d(3, 8), oud: 'Max'),
+      AgendaLog(id: 4, tijd: nu.subtract(const Duration(hours: 26)), soort: 'verschoven', dienstSoort: 'binnen', dienstTitel: 'Paarden Binnenzetten', dienstBegin: d(4, 17), oud: d(4, 16).toUtc().toIso8601String(), nieuw: d(4, 17).toUtc().toIso8601String()),
+      AgendaLog(id: 3, tijd: nu.subtract(const Duration(hours: 27)), soort: 'nieuw', dienstSoort: 'buiten', dienstTitel: 'Paarden Buitenzetten', dienstBegin: d(20, 8)),
+      AgendaLog(id: 2, tijd: nu.subtract(const Duration(hours: 50)), soort: 'verwijderd', dienstSoort: 'binnen', dienstTitel: 'Paarden Binnenzetten', dienstBegin: d(5, 17), oud: 'Tom'),
+      AgendaLog(id: 1, tijd: nu.subtract(const Duration(hours: 51)), soort: 'gewijzigd', dienstSoort: 'buiten', dienstTitel: 'Paarden Buitenzetten (vroeg)', dienstBegin: d(6, 7), oud: 'Paarden Buitenzetten', nieuw: 'Paarden Buitenzetten (vroeg)'),
+    ];
+  }
 }

@@ -275,3 +275,25 @@ String kortDeken(String? tekst) {
   if (k.isEmpty) return tekst.trim();
   return k[0].toUpperCase() + k.substring(1);
 }
+
+/// Eén regel in het transactielog van de agenda.
+class AgendaLog {
+  final int id;
+  final DateTime tijd;
+  final String soort; // nieuw, verwijderd, genomen, vrijgegeven, overgenomen, verschoven, gewijzigd
+  final String? dienstSoort, dienstTitel, oud, nieuw;
+  final DateTime? dienstBegin;
+
+  AgendaLog({required this.id, required this.tijd, required this.soort, this.dienstSoort, this.dienstTitel, this.dienstBegin, this.oud, this.nieuw});
+
+  factory AgendaLog.fromMap(Map<String, dynamic> m) => AgendaLog(
+        id: (m['id'] as num).toInt(),
+        tijd: DateTime.parse(m['tijd']).toLocal(),
+        soort: m['soort'],
+        dienstSoort: m['dienst_soort'],
+        dienstTitel: m['dienst_titel'],
+        dienstBegin: m['dienst_begin'] == null ? null : DateTime.parse(m['dienst_begin']).toLocal(),
+        oud: m['oud'],
+        nieuw: m['nieuw'],
+      );
+}
