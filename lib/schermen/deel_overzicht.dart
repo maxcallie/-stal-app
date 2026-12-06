@@ -115,7 +115,6 @@ class _DeelOverzichtSchermState extends State<DeelOverzichtScherm> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                flex: 2,
                 child: FilledButton.icon(
                   onPressed: klaar ? _deel : null,
                   icon: klaar
