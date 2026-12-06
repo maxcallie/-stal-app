@@ -156,5 +156,26 @@ await test('teststal en platform', '&stal=nero&tab=3', async (p) => {
   return `teststal ${naam ? 'OK' : 'niet gezien'}, platform ${(await p.getByText(/Functies/).count()) > 0 ? 'OK' : 'niet gezien'}`;
 });
 
+// Laptopindeling
+const laptop = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+for (const [naam, q] of [['L1-home', ''], ['L2-stalbord', '&tab=1'], ['L3-diensten', '&tab=2'], ['L4-beheer', '&tab=3']]) {
+  const p = await laptop.newPage();
+  p.on('pageerror', (e) => log.push(`[laptop ${q}] PAGEERROR ${e.message}`));
+  await p.goto(basis + '?demo' + q, { waitUntil: 'networkidle' });
+  await p.waitForTimeout(6000);
+  await p.screenshot({ path: `schermen/${naam}.png` });
+  if (naam === 'L2-stalbord') {
+    await p.mouse.click(420, 330);
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: 'schermen/L2b-paardenkaart.png' });
+  }
+  if (naam === 'L4-beheer') {
+    await p.mouse.wheel(0, 800);
+    await p.waitForTimeout(1200);
+    await p.screenshot({ path: 'schermen/L4b-beheer-verder.png' });
+  }
+  await p.close();
+}
+
 writeFileSync('schermen/log.txt', log.join('\n') + '\n');
 await browser.close();

@@ -543,3 +543,66 @@ class StalplanMerk extends StatelessWidget {
         ),
       );
 }
+
+// ---------- Laptop en telefoon ----------
+
+/// Vanaf deze breedte krijgt de app de laptopindeling: zijbalk links en
+/// kaarten naast elkaar.
+const double breedVanaf = 900;
+
+bool isBreed(BuildContext context) => MediaQuery.sizeOf(context).width >= breedVanaf;
+
+/// Twee kolommen naast elkaar op een laptop, onder elkaar op een telefoon.
+class Kolommen extends StatelessWidget {
+  final List<Widget> links;
+  final List<Widget> rechts;
+  final int flexLinks;
+  final int flexRechts;
+  const Kolommen({super.key, required this.links, required this.rechts, this.flexLinks = 3, this.flexRechts = 2});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isBreed(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...links, ...rechts]);
+    }
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(flex: flexLinks, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: links)),
+      const SizedBox(width: 20),
+      Expanded(flex: flexRechts, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rechts)),
+    ]);
+  }
+}
+
+/// Opent een scherm: op een laptop als paneel aan de rechterkant, op een
+/// telefoon als gewone pagina.
+Future<T?> openPaneel<T>(BuildContext context, Widget scherm) {
+  if (!isBreed(context)) {
+    return Navigator.push<T>(context, MaterialPageRoute(builder: (_) => scherm));
+  }
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Sluiten',
+    barrierColor: const Color(0x33000000),
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (c, _, __) => SafeArea(
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SizedBox(
+            width: 460,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: Material(color: K.achtergrond, child: scherm),
+            ),
+          ),
+        ),
+      ),
+    ),
+    transitionBuilder: (c, anim, _, child) => SlideTransition(
+      position: Tween(begin: const Offset(0.15, 0), end: Offset.zero).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+      child: FadeTransition(opacity: anim, child: child),
+    ),
+  );
+}

@@ -226,7 +226,12 @@ class Instellingen {
   final DateTime? laatsteSync;
   final bool alleenLezen;
 
-  Instellingen({required this.stalNaam, this.agendaId, required this.woordenBuiten, required this.woordenBinnen, this.laatsteSync, this.alleenLezen = true});
+  /// Looprichting per gang: 'omlaag', 'omhoog' of 'geen'. Standaard omlaag.
+  final Map<String, String> looprichting;
+
+  Instellingen({required this.stalNaam, this.agendaId, required this.woordenBuiten, required this.woordenBinnen, this.laatsteSync, this.alleenLezen = true, this.looprichting = const {}});
+
+  String richtingVan(int gang) => looprichting['$gang'] ?? 'omlaag';
 
   factory Instellingen.fromMap(Map<String, dynamic> m) => Instellingen(
         stalNaam: m['stal_naam'] ?? 'Onze stal',
@@ -235,6 +240,17 @@ class Instellingen {
         woordenBinnen: m['woorden_binnen'] ?? 'binnen',
         laatsteSync: m['laatste_sync'] == null ? null : DateTime.parse(m['laatste_sync']).toLocal(),
         alleenLezen: m['agenda_alleen_lezen'] != false,
+        looprichting: {for (final e in ((m['looprichting'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'},
+      );
+
+  Instellingen metRichting(int gang, String richting) => Instellingen(
+        stalNaam: stalNaam,
+        agendaId: agendaId,
+        woordenBuiten: woordenBuiten,
+        woordenBinnen: woordenBinnen,
+        laatsteSync: laatsteSync,
+        alleenLezen: alleenLezen,
+        looprichting: {...looprichting, '$gang': richting},
       );
 }
 

@@ -56,7 +56,7 @@ class _BeheerSchermState extends State<BeheerScherm> {
                 final weide = Db.heeft('weidediensten');
 
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(14, 48, 14, 120),
+                  padding: EdgeInsets.fromLTRB(14, 48, 14, isBreed(context) ? 40 : 120),
                   children: [
                     Row(children: [
                       Expanded(child: Text('Beheer', style: kop(34))),
@@ -84,21 +84,27 @@ class _BeheerSchermState extends State<BeheerScherm> {
                     ],
                     if (ik.isAdmin) ...[
                       const SizedBox(height: 14),
-                      if (wachtend.isNotEmpty) ...[
-                        _WachtendKaart(wachtend: wachtend, stalgenoten: stalgenoten, opnieuw: _herlaadLeden),
-                        const SizedBox(height: 14),
-                      ],
-                      _StalgenotenKaart(stalgenoten: stalgenoten, paarden: paarden),
-                      const SizedBox(height: 14),
-                      const _PaardenBeheer(),
-                      const SizedBox(height: 14),
-                      _ledenKaart('Accounts', accounts, stalgenoten),
-                      if (!weide) ...[
-                        const SizedBox(height: 14),
-                        Kaart(child: Text('Weidediensten staat uit voor deze stal. Zet het aan op de platformpagina.', style: tekst(13.5, color: K.grijs))),
-                      ],
-                      const SizedBox(height: 14),
-                      const _Instellingen(),
+                      Kolommen(
+                        links: [
+                          _StalgenotenKaart(stalgenoten: stalgenoten, paarden: paarden),
+                          const SizedBox(height: 14),
+                          const _PaardenBeheer(),
+                          const SizedBox(height: 14),
+                        ],
+                        rechts: [
+                          if (wachtend.isNotEmpty) ...[
+                            _WachtendKaart(wachtend: wachtend, stalgenoten: stalgenoten, opnieuw: _herlaadLeden),
+                            const SizedBox(height: 14),
+                          ],
+                          _ledenKaart('Accounts', accounts, stalgenoten),
+                          if (!weide) ...[
+                            const SizedBox(height: 14),
+                            Kaart(child: Text('Weidediensten staat uit voor deze stal. Zet het aan op de platformpagina.', style: tekst(13.5, color: K.grijs))),
+                          ],
+                          const SizedBox(height: 14),
+                          const _Instellingen(),
+                        ],
+                      ),
                     ],
                   ],
                 );

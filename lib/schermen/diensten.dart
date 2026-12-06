@@ -76,6 +76,17 @@ class _DienstenSchermState extends State<DienstenScherm> {
                         );
                       },
                     ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+                child: Kolommen(
+                  links: [
+                    if (isBreed(context)) ...[
+                      const SizedBox(height: 18),
+                      _MaandKalender(dag: _dag, alle: alle, kies: (d) => setState(() => _dag = d)),
+                    ] else ...[
                     const SizedBox(height: 16),
                     Row(children: [
                       Expanded(
@@ -112,14 +123,12 @@ class _DienstenSchermState extends State<DienstenScherm> {
                           ),
                       ],
                     ),
+                    ],
+                    const SizedBox(height: 18),
                   ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 18, 14, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+                  rechts: [
+                    if (isBreed(context)) const SizedBox(height: 18),
+
                     Text(_hoofdletter(DateFormat('EEEE d MMMM', 'nl').format(_dag)), style: kop(21)),
                     const SizedBox(height: 10),
                     Paneel(
@@ -301,4 +310,104 @@ class _DienstRijState extends State<DienstRij> {
       ]),
     );
   }
+}
+
+/// Maandkalender voor de laptop: per dag twee streepjes, ochtend en avond.
+/// Zwart is bezet, oranje is open.
+class _MaandKalender extends StatefulWidget {
+  final DateTime dag;
+  final List<Dienst> alle;
+  final void Function(DateTime) kies;
+  const _MaandKalender({required this.dag, required this.alle, required this.kies});
+  @override
+  State<_MaandKalender> createState() => _MaandKalenderState();
+}
+
+class _MaandKalenderState extends State<_MaandKalender> {
+  late DateTime _maand = DateTime(widget.dag.year, widget.dag.month);
+
+  @override
+  Widget build(BuildContext context) {
+    final eerste = DateTime(_maand.year, _maand.month, 1);
+    final start = eerste.subtract(Duration(days: eerste.weekday - 1));
+    final dagenInMaand = DateUtils.getDaysInMonth(_maand.year, _maand.month);
+    final cellen = ((eerste.weekday - 1 + dagenInMaand) / 7).ceil() * 7;
+    final vandaag = DateUtils.dateOnly(DateTime.now());
+    Color streep(DateTime d, bool ochtend) {
+      final lijst = widget.alle.where((x) => DateUtils.isSameDay(x.begintOp, d) && (ochtend ? x.begintOp.hour < 12 : x.begintOp.hour >= 12)).toList();
+      if (lijst.isEmpty) return const Color(0x1A111111);
+      return lijst.any((x) => x.open) ? const Color(0xFFE3A63B) : K.paneel;
+    }
+
+    return GlasVlak(
+      radius: 30,
+      padding: const EdgeInsets.all(22),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          IconButton(tooltip: 'Vorige maand', onPressed: () => setState(() => _maand = DateTime(_maand.year, _maand.month - 1)), icon: const Icon(Icons.chevron_left_rounded)),
+          Expanded(child: Text(_hoofdletter(DateFormat('MMMM yyyy', 'nl').format(_maand)), textAlign: TextAlign.center, style: kop(20, weight: FontWeight.w700))),
+          IconButton(tooltip: 'Volgende maand', onPressed: () => setState(() => _maand = DateTime(_maand.year, _maand.month + 1)), icon: const Icon(Icons.chevron_right_rounded)),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          for (final l in const ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'])
+            Expanded(child: Text(l, textAlign: TextAlign.center, style: tekst(12.5, color: K.grijs, weight: FontWeight.w600))),
+        ]),
+        const SizedBox(height: 8),
+        GridView.count(
+          crossAxisCount: 7,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 1.15,
+          children: [
+            for (var i = 0; i < cellen; i++)
+              Builder(builder: (context) {
+                final d = start.add(Duration(days: i));
+                if (d.month != _maand.month) return const SizedBox();
+                final gekozen = DateUtils.isSameDay(d, widget.dag);
+                return Material(
+                  color: K.wit,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: gekozen ? K.paneel : Colors.transparent, width: 2)),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => widget.kies(d),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        Text('${d.day}', style: tekst(14, weight: FontWeight.w700, color: d.isBefore(vandaag) ? const Color(0xFF8A8A8A) : K.tekst)),
+                        Row(children: [
+                          Expanded(child: Container(height: 6, decoration: BoxDecoration(color: streep(d, true), borderRadius: BorderRadius.circular(99)))),
+                          const SizedBox(width: 4),
+                          Expanded(child: Container(height: 6, decoration: BoxDecoration(color: streep(d, false), borderRadius: BorderRadius.circular(99)))),
+                        ]),
+                      ]),
+                    ),
+                  ),
+                );
+              }),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 16, runSpacing: 6, children: [
+          _Legenda(kleur: K.paneel, label: 'bezet'),
+          const _Legenda(kleur: Color(0xFFE3A63B), label: 'open'),
+          Text('links ochtend, rechts avond', style: tekst(12.5, color: K.grijs)),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _Legenda extends StatelessWidget {
+  final Color kleur;
+  final String label;
+  const _Legenda({required this.kleur, required this.label});
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 18, height: 6, decoration: BoxDecoration(color: kleur, borderRadius: BorderRadius.circular(99))),
+        const SizedBox(width: 6),
+        Text(label, style: tekst(12.5, color: K.grijs)),
+      ]);
 }

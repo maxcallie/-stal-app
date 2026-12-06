@@ -16,6 +16,7 @@ import 'schermen/beheer.dart';
 import 'schermen/diensten.dart';
 import 'schermen/home.dart';
 import 'schermen/privacy.dart';
+import 'schermen/profiel.dart';
 import 'schermen/stal_keuze.dart';
 import 'schermen/stalbord.dart';
 import 'theme.dart';
@@ -347,6 +348,35 @@ class _ShellState extends State<Shell> {
     ];
     if (_index >= paginas.length) _index = 0;
 
+    if (isBreed(context)) {
+      return Scaffold(
+        backgroundColor: K.achtergrond,
+        body: Stack(children: [
+          const Positioned.fill(child: GlasAchtergrond()),
+          SafeArea(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 0, 20),
+                child: _Zijbalk(iconen: iconen, index: _index, ga: ga),
+              ),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1180),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: IndexedStack(index: _index, children: paginas),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ]),
+      );
+    }
+
     return Scaffold(
       backgroundColor: K.achtergrond,
       body: Stack(children: [
@@ -410,6 +440,100 @@ class _ShellState extends State<Shell> {
         ),
       ),
       ]),
+    );
+  }
+}
+
+/// Vaste zijbalk op een laptop: woordmerk, stal wisselen, tabbladen en profiel.
+class _Zijbalk extends StatelessWidget {
+  final List<(IconData, String)> iconen;
+  final int index;
+  final void Function(int) ga;
+  const _Zijbalk({required this.iconen, required this.index, required this.ga});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Db.profiel.value!;
+    final rol = p.isPlatform ? 'Platformbeheerder' : (p.isAdmin ? 'Beheerder' : (p.isAgendaBeheer ? 'Agendabeheerder' : (p.isBijrijder ? 'Bijrijder' : 'Stalgenoot')));
+    return SizedBox(
+      width: 240,
+      child: Glas(
+        radius: BorderRadius.circular(30),
+        padding: const EdgeInsets.fromLTRB(16, 26, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Align(alignment: Alignment.centerLeft, child: StalplanMerk(grootte: 28))),
+          const SizedBox(height: 22),
+          Material(
+            color: K.wit,
+            shape: const StadiumBorder(side: BorderSide(color: Color(0xFFDADADA))),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: (Db.mijnLocaties.length > 1 || Db.isPlatform) ? () => kiesAndereStal(context) : null,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                child: Row(children: [
+                  Expanded(child: Text(Db.locatie?.naam ?? 'Stal', maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(14, weight: FontWeight.w700))),
+                  if (Db.locatie?.isTest ?? false) ...[const Pil('test', achter: K.lavendel), const SizedBox(width: 4)],
+                  if (Db.mijnLocaties.length > 1 || Db.isPlatform) const Icon(Icons.expand_more_rounded, size: 18),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(height: 22),
+          for (var i = 0; i < iconen.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Material(
+                color: i == index ? K.paneel : Colors.transparent,
+                shape: const StadiumBorder(),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: () => ga(i),
+                  child: Semantics(
+                    selected: i == index,
+                    button: true,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                      child: Row(children: [
+                        Icon(iconen[i].$1, size: 21, color: i == index ? K.wit : K.tekst),
+                        const SizedBox(width: 14),
+                        Text(iconen[i].$2, style: tekst(15, weight: FontWeight.w700, color: i == index ? K.wit : K.tekst)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          const Spacer(),
+          Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => openPaneel(context, const ProfielScherm()),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Row(children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: K.munt, shape: BoxShape.circle, border: Border.all(color: K.tekst, width: 1.5)),
+                    child: Text(p.voornaam.isEmpty ? '?' : p.voornaam[0].toUpperCase(), style: kop(18, weight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(p.voornaam, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(15, weight: FontWeight.w700)),
+                      Text(rol, style: tekst(12.5, color: K.grijs)),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }

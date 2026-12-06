@@ -51,7 +51,11 @@ class _MaandOverzichtState extends State<MaandOverzicht> {
             final bezet = stand.bezet;
             final procent = inMaand.isEmpty ? 0 : (bezet * 100 / inMaand.length).round();
 
-            return ListView(
+            return Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1180),
+              child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
               children: [
                 // Maand kiezen
@@ -69,29 +73,47 @@ class _MaandOverzichtState extends State<MaandOverzicht> {
                   ),
                 ]),
                 const SizedBox(height: 4),
-                FilledButton.icon(
+                Align(alignment: Alignment.centerLeft, child: SizedBox(width: isBreed(context) ? null : double.infinity, child: FilledButton.icon(
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DeelOverzichtScherm(maand: _maand, stand: stand, open: open))),
                   icon: const Icon(Icons.ios_share_rounded),
                   label: const Text('Delen als afbeelding'),
-                ),
+                ))),
                 const SizedBox(height: 12),
-                Row(children: [
-                  _Tegel(getal: '${inMaand.length}', label: 'diensten'),
-                  const SizedBox(width: 8),
-                  _Tegel(getal: '$procent%', label: 'bezet ($bezet)'),
-                ]),
-                const SizedBox(height: 8),
-                Row(children: [
-                  _Tegel(getal: '${open.length}', label: 'nog open', kleur: open.isEmpty ? K.tekst : K.oranjeTekst),
-                  const SizedBox(width: 8),
-                  _Tegel(getal: getal(stand.perPaard), label: 'diensten per paard'),
-                ]),
+                if (isBreed(context))
+                  Row(children: [
+                    _Tegel(getal: '${inMaand.length}', label: 'diensten'),
+                    const SizedBox(width: 12),
+                    _Tegel(getal: '$procent%', label: 'bezet ($bezet)'),
+                    const SizedBox(width: 12),
+                    _Tegel(getal: '${open.length}', label: 'nog open', kleur: open.isEmpty ? K.tekst : K.oranjeTekst),
+                    const SizedBox(width: 12),
+                    _Tegel(getal: getal(stand.perPaard), label: 'diensten per paard'),
+                  ])
+                else ...[
+                  Row(children: [
+                    _Tegel(getal: '${inMaand.length}', label: 'diensten'),
+                    const SizedBox(width: 8),
+                    _Tegel(getal: '$procent%', label: 'bezet ($bezet)'),
+                  ]),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    _Tegel(getal: '${open.length}', label: 'nog open', kleur: open.isEmpty ? K.tekst : K.oranjeTekst),
+                    const SizedBox(width: 8),
+                    _Tegel(getal: getal(stand.perPaard), label: 'diensten per paard'),
+                  ]),
+                ],
                 const SizedBox(height: 14),
-                _PerPersoonKaart(stand: stand),
-                const SizedBox(height: 14),
-                _OpenKaart(open: open),
-                const SizedBox(height: 14),
-                _VerloopKaart(alle: alle, tot: _maand),
+                Kolommen(
+                  links: [
+                    _PerPersoonKaart(stand: stand),
+                    const SizedBox(height: 14),
+                  ],
+                  rechts: [
+                    _OpenKaart(open: open),
+                    const SizedBox(height: 14),
+                    _VerloopKaart(alle: alle, tot: _maand),
+                  ],
+                ),
                 const SizedBox(height: 10),
                 Text(
                   'Wie een dienst deed, haalt de app uit de agenda (locatie of omschrijving) en koppelt dat aan een stalgenoot via naam of bijnaam. '
@@ -99,6 +121,8 @@ class _MaandOverzichtState extends State<MaandOverzicht> {
                   style: tekst(12, color: K.grijs).copyWith(height: 1.45),
                 ),
               ],
+            ),
+            ),
             );
           },
         ),

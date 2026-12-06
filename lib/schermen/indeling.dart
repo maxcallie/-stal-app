@@ -91,7 +91,9 @@ class _IndelingSchermState extends State<IndelingScherm> {
                         icon: const Icon(Icons.delete_outline_rounded, color: K.grijs),
                       ),
                   ]),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
+                  _Looprichting(gang: g),
+                  const SizedBox(height: 10),
                   _Ingang(),
                   const SizedBox(height: 8),
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -125,6 +127,44 @@ class _IndelingSchermState extends State<IndelingScherm> {
           },
         ),
       ),
+    );
+  }
+}
+
+/// Kies per gang welke kant de pijltjes in het gangpad op wijzen.
+class _Looprichting extends StatelessWidget {
+  final int gang;
+  const _Looprichting({required this.gang});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Instellingen?>(
+      valueListenable: Db.instellingen,
+      builder: (context, ins, _) {
+        final nu = ins?.richtingVan(gang) ?? 'omlaag';
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 6),
+            child: Text('Looprichting op het stalbord', style: tekst(13, weight: FontWeight.w800, color: K.grijs)),
+          ),
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'omlaag', icon: Icon(Icons.arrow_downward_rounded), label: Text('Omlaag')),
+              ButtonSegment(value: 'omhoog', icon: Icon(Icons.arrow_upward_rounded), label: Text('Omhoog')),
+              ButtonSegment(value: 'geen', icon: Icon(Icons.block_rounded), label: Text('Geen')),
+            ],
+            selected: {nu},
+            onSelectionChanged: (k) async {
+              try {
+                await Db.zetLooprichting(gang, k.first);
+              } catch (e) {
+                if (context.mounted) toonMelding(context, 'Opslaan mislukt: $e', fout: true);
+              }
+            },
+          ),
+        ]);
+      },
     );
   }
 }

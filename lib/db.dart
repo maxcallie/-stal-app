@@ -170,6 +170,16 @@ class Db {
     await sb.from('agenda_geheim').upsert({'locatie_id': locatieId, 'ical_url': url, 'bijgewerkt_op': DateTime.now().toUtc().toIso8601String()});
   }
 
+  /// Looprichting van een gang op het stalbord: 'omlaag', 'omhoog' of 'geen'.
+  static Future<void> zetLooprichting(int gang, String richting) async {
+    final nu = instellingen.value;
+    if (nu == null) return;
+    final nieuw = nu.metRichting(gang, richting);
+    instellingen.value = nieuw;
+    if (isDemo) return;
+    await sb.from('instellingen').update({'looprichting': nieuw.looprichting}).eq('locatie_id', locatieId);
+  }
+
   static Future<void> bewaarInstellingen(Map<String, dynamic> velden) async {
     if (isDemo) return;
     await sb.from('instellingen').update(velden).eq('locatie_id', locatieId);
