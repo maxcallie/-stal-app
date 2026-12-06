@@ -1,4 +1,4 @@
-# Stal-app
+# Stalplan
 
 Flutter-webapp voor de stal: paarden, een 3D-plattegrond, binnen- en buitenzetdiensten (gekoppeld aan Google Agenda) en mededelingen.
 

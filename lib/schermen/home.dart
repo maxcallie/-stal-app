@@ -37,6 +37,8 @@ class HomeScherm extends StatelessWidget {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 52, 16, 130),
               children: [
+                const Align(alignment: Alignment.centerLeft, child: StalplanMerk(grootte: 22)),
+                const SizedBox(height: 18),
                 // Kop: groet en profiel
                 Row(children: [
                   Expanded(

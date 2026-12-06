@@ -30,7 +30,7 @@ class _DeelOverzichtSchermState extends State<DeelOverzichtScherm> {
   ui.Image? _beeld;
   Uint8List? _bytes;
 
-  String get _bestandsnaam => 'Weidediensten ${DateFormat('MMMM yyyy', 'nl').format(widget.maand)}.png';
+  String get _bestandsnaam => 'Stalplan weidediensten ${DateFormat('MMMM yyyy', 'nl').format(widget.maand)}.png';
 
   @override
   void initState() {
@@ -174,7 +174,12 @@ class _DeelKaart extends StatelessWidget {
         gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFE3F1EC), Color(0xFFF1EEF6), Color(0xFFF8EEDF)]),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        Text(Db.instellingen.value?.stalNaam ?? 'Onze stal', style: tekst(13, color: K.grijs, weight: FontWeight.w700)),
+        Row(children: [
+          const StalplanMerk(grootte: 24),
+          const Spacer(),
+          Text(Db.instellingen.value?.stalNaam ?? 'Onze stal', style: tekst(13, color: K.grijs, weight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 10),
         const SizedBox(height: 2),
         Text('Weidediensten ${maandNaam[0].toUpperCase()}${maandNaam.substring(1)}', style: kop(26, weight: FontWeight.w700)),
         const SizedBox(height: 16),
@@ -317,7 +322,7 @@ class _DeelKaart extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 12),
-        Text('Stand van ${DateFormat('d MMMM yyyy, HH:mm', 'nl').format(DateTime.now())}',
+        Text('Stalplan · stand van ${DateFormat('d MMMM yyyy, HH:mm', 'nl').format(DateTime.now())}',
             textAlign: TextAlign.center, style: tekst(11, color: K.grijs)),
       ]),
     );

@@ -518,3 +518,26 @@ class PilPaar extends StatelessWidget {
     ]);
   }
 }
+
+
+/// Het Stalplan-logo: kalenderblad met hoefijzer.
+class StalplanLogo extends StatelessWidget {
+  final double grootte;
+  const StalplanLogo({super.key, this.grootte = 48});
+
+  @override
+  Widget build(BuildContext context) => Image.asset('assets/logo.png', width: grootte, height: grootte, semanticLabel: 'Stalplan');
+}
+
+/// Klein logo met naam, voor koppen.
+class StalplanMerk extends StatelessWidget {
+  final double grootte;
+  const StalplanMerk({super.key, this.grootte = 22});
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        StalplanLogo(grootte: grootte),
+        SizedBox(width: grootte * 0.35),
+        Text('Stalplan', style: kop(grootte * 0.72, weight: FontWeight.w700)),
+      ]);
+}

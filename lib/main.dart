@@ -36,7 +36,7 @@ class StalApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Stal-app',
+        title: 'Stalplan',
         debugShowCheckedModeBanner: false,
         theme: bouwThema(),
         locale: const Locale('nl'),
@@ -191,14 +191,9 @@ class _LoginSchermState extends State<LoginScherm> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: const BoxDecoration(color: K.groen, shape: BoxShape.circle),
-                      child: const Icon(Icons.house_siding_rounded, color: K.wit, size: 32),
-                    ),
+                    const StalplanLogo(grootte: 72),
                     const SizedBox(height: 24),
-                    Text('Welkom bij de stal-app', style: kop(36)),
+                    Text('Welkom bij Stalplan', style: kop(36)),
                     const SizedBox(height: 10),
                     Text('Het stalbord, de paarden en de binnen- en buitenzetdiensten van de stal, op één plek.', style: tekst(16, color: licht)),
                     const SizedBox(height: 28),
@@ -276,7 +271,7 @@ class WachtScherm extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.hourglass_top_rounded, size: 48, color: K.accentDonker),
+                const StalplanLogo(grootte: 64),
                 const SizedBox(height: 16),
                 Text('Bijna klaar${p == null ? '' : ', ${p.voornaam}'}', style: kop(26), textAlign: TextAlign.center),
                 const SizedBox(height: 8),

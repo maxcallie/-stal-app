@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Kleuren van de stal-app.
+/// Kleuren van Stalplan.
 class K {
   // Huisstijl: lichtgrijs, zwarte panelen, zachte munt/lavendel/perzik-accenten
   static const groen = Color(0xFF111111); // hoofdkleur: zwart
