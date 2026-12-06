@@ -212,7 +212,7 @@ class DemoData {
 
   static final functies = [
     Functie(code: 'weidediensten', naam: 'Weidediensten', omschrijving: 'Buiten- en binnenzetten plannen, met verdeling naar aantal paarden', status: 'klaar'),
-    Functie(code: 'verzorging', naam: 'Verzorging', omschrijving: 'Deken en voer per paard', status: 'klaar'),
+    Functie(code: 'verzorging', naam: 'Verzorging', omschrijving: 'Deken en voer per paard', status: 'gepland'),
     Functie(code: 'ruilen', naam: 'Diensten ruilen of overnemen', omschrijving: 'Dienst aanbieden of een verzoek doen om over te nemen', status: 'ontwikkeling'),
     Functie(code: 'staldiensten', naam: 'Staldiensten en taken', omschrijving: 'Uitmesten, hooi, water, met afvinklijst', status: 'ontwikkeling'),
     Functie(code: 'bak', naam: 'Bak reserveren en lessen', omschrijving: 'Bakken boeken zonder dubbele boekingen', status: 'ontwikkeling'),
