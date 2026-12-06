@@ -134,48 +134,54 @@ class _BeheerSchermState extends State<BeheerScherm> {
         for (final p in mensen)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Row(children: [
-              SizedBox(
-                width: 78,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(p.stalgenoot.naam, style: tekst(13, weight: FontWeight.w700), overflow: TextOverflow.ellipsis),
-                  Text(p.telt ? '${p.paarden} paard${p.paarden == 1 ? '' : 'en'}' : 'telt niet mee', style: tekst(10.5, color: K.grijs)),
-                ]),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: LayoutBuilder(builder: (context, c) {
-                  final kleur = _kleur(p);
-                  return SizedBox(
-                    height: 20,
-                    child: Stack(alignment: Alignment.centerLeft, children: [
-                      Container(height: 12, decoration: BoxDecoration(color: const Color(0x99FFFFFF), borderRadius: BorderRadius.circular(99))),
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 500),
-                        curve: Curves.easeOutCubic,
-                        height: 12,
-                        width: c.maxWidth * (p.gedaan / schaal),
-                        decoration: BoxDecoration(color: kleur.$1, borderRadius: BorderRadius.circular(99)),
-                      ),
-                      if (p.verwacht > 0)
-                        Positioned(
-                          left: c.maxWidth * (p.verwacht / schaal) - 1,
-                          child: Container(width: 2, height: 20, color: const Color(0x8C111111)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                SizedBox(
+                  width: 84,
+                  child: Text(p.stalgenoot.naam, style: tekst(13.5, weight: FontWeight.w700), overflow: TextOverflow.ellipsis),
+                ),
+                Expanded(
+                  child: LayoutBuilder(builder: (context, c) {
+                    final kleur = _kleur(p);
+                    return SizedBox(
+                      height: 20,
+                      child: Stack(alignment: Alignment.centerLeft, children: [
+                        Container(height: 12, decoration: BoxDecoration(color: const Color(0x99FFFFFF), borderRadius: BorderRadius.circular(99))),
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 500),
+                          curve: Curves.easeOutCubic,
+                          height: 12,
+                          width: c.maxWidth * (p.gedaan / schaal),
+                          decoration: BoxDecoration(color: kleur.$1, borderRadius: BorderRadius.circular(99)),
                         ),
-                    ]),
-                  );
-                }),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 44,
-                child: Text(p.telt ? '${getal(p.gedaan)}/${getal(p.verwacht)}' : getal(p.gedaan),
-                    textAlign: TextAlign.right, style: tekst(12.5, weight: FontWeight.w700)),
-              ),
-              const SizedBox(width: 6),
-              SizedBox(
-                width: 84,
-                child: p.telt ? Pil(p.label.tekst, achter: _kleur(p).$2, voor: K.tekst) : const SizedBox.shrink(),
+                        if (p.verwacht > 0)
+                          Positioned(
+                            left: c.maxWidth * (p.verwacht / schaal) - 1,
+                            child: Container(width: 2, height: 20, color: const Color(0x8C111111)),
+                          ),
+                      ]),
+                    );
+                  }),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 62,
+                  child: Text(p.telt ? '${getal(p.gedaan)} / ${getal(p.verwacht)}' : getal(p.gedaan),
+                      textAlign: TextAlign.right, maxLines: 1, style: tekst(13, weight: FontWeight.w700)),
+                ),
+              ]),
+              Padding(
+                padding: const EdgeInsets.only(left: 84, top: 2),
+                child: Row(children: [
+                  Text(p.telt ? '${p.paarden} paard${p.paarden == 1 ? '' : 'en'}' : 'telt niet mee', style: tekst(11.5, color: K.grijs)),
+                  const Spacer(),
+                  if (p.telt)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                      decoration: BoxDecoration(color: _kleur(p).$2, borderRadius: BorderRadius.circular(99)),
+                      child: Text(p.label.tekst, style: tekst(11.5, weight: FontWeight.w700)),
+                    ),
+                ]),
               ),
             ]),
           ),
