@@ -5,6 +5,7 @@
 // Deze functie doet precies hetzelfde namens de ingelogde stalgenoot.
 //
 // POST body: { "actie": "sync" | "aanmelden" | "afmelden" | "kleuren", "dienst_id"?: string, "forceer"?: boolean }
+// Een geplande taak (pg_cron) roept sync aan met header x-planner (sleutel uit systeem_geheim).
 //
 // Benodigde secrets: GOOGLE_SERVICE_ACCOUNT (de volledige JSON-sleutel van het service-account)
 // en optioneel GOOGLE_CALENDAR_ID (anders instellingen.agenda_id).
@@ -407,6 +408,17 @@ Deno.serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+    // Geplande taak in Supabase (elke 15 minuten): mag alleen ophalen, met de geheime plannersleutel
+    const planner = req.headers.get("x-planner");
+    if (planner) {
+      const { data: g } = await admin.from("systeem_geheim").select("planner_token").eq("id", 1).single();
+      if (!g?.planner_token || planner !== g.planner_token) throw new Fout(401, "Ongeldige plannersleutel");
+      const { data: inst } = await admin.from("instellingen").select("agenda_alleen_lezen").eq("id", 1).single();
+      alleenLezen = inst?.agenda_alleen_lezen !== false;
+      return json(await sync(admin, false));
+    }
+
     const jwt = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
     const { data: userData, error: userErr } = await admin.auth.getUser(jwt);
     if (userErr || !userData.user) throw new Fout(401, "Niet ingelogd");
