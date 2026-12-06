@@ -46,6 +46,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
       ? Uri.base.queryParameters['tijd'] == 'middag'
       : DateTime.now().hour >= 12;
   _Filter _filter = _Filter.alles;
+  Map<String, String> _namen = const {};
 
   String get _moment => _middag ? 'middag' : 'ochtend';
 
@@ -57,13 +58,13 @@ class _StalbordSchermState extends State<StalbordScherm> {
         stream: Db.stallen(),
         builder: (context, stalSnap) => StreamBuilder<List<Paard>>(
           stream: Db.paarden(),
-          builder: (context, paardSnap) => StreamBuilder<Set<String>>(
-            stream: Db.vinkjes(),
-            builder: (context, vinkSnap) {
+          builder: (context, paardSnap) => StreamBuilder<List<Stalgenoot>>(
+            stream: Db.stalgenoten(),
+            builder: (context, sgSnap) {
               final stallen = stalSnap.data ?? const <Stal>[];
               final paarden = paardSnap.data ?? const <Paard>[];
-              final vinkjes = vinkSnap.data ?? const <String>{};
-              return _inhoud(stallen, paarden, vinkjes);
+              _namen = {for (final s in sgSnap.data ?? const <Stalgenoot>[]) s.id: s.naam};
+              return _inhoud(stallen, paarden, const <String>{});
             },
           ),
         ),
@@ -92,7 +93,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
     final admin = Db.profiel.value?.isAdmin ?? false;
     final perStal = {for (final p in paarden) if (p.stalId != null) p.stalId!: p};
     final stalIds = {for (final s in stallen) s.id};
-    final zonderStal = paarden.where((p) => p.stalId == null || !stalIds.contains(p.stalId)).toList();
+    final zonderStal = paarden.where((p) => (p.stalId == null || !stalIds.contains(p.stalId)) && !p.isVertrokken).toList();
     final metStal = paarden.where((p) => p.stalId != null && stalIds.contains(p.stalId)).toList();
     final klaar = metStal.where((p) => _klaar(vinkjes, p)).length;
     final totaal = metStal.length;
@@ -123,6 +124,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
       return _Tegel(
         paard: p,
         stal: s,
+        eigenaar: _namen[p.eigenaarId],
         onBewerk: admin ? () => bewerkStal(context, s, stallen, paarden) : null,
       );
     }
@@ -160,7 +162,7 @@ class _StalbordSchermState extends State<StalbordScherm> {
       ));
       secties.add(_Raster(children: [
         for (final p in zonderStal)
-          _Tegel(paard: p, stal: null),
+          _Tegel(paard: p, stal: null, eigenaar: _namen[p.eigenaarId]),
       ]));
     }
     if (stallen.isEmpty) {
@@ -277,53 +279,16 @@ class _Raster extends StatelessWidget {
 }
 
 /// Alle tegels op het stalbord zijn even groot, met of zonder paard.
-const double _tegelHoogte = 382;
-const double _fotoHoogte = 132;
+const double _tegelHoogte = 250;
+const double _fotoHoogte = 140;
 
-/// Fototegel met per paard een ochtend- en een avondsectie (deken en voer).
+/// Fototegel: foto, naam, eigenaar en eventueel "let op".
 class _Tegel extends StatelessWidget {
   final Paard paard;
   final Stal? stal;
+  final String? eigenaar;
   final VoidCallback? onBewerk;
-  const _Tegel({required this.paard, required this.stal, this.onBewerk});
-
-  Widget _sectie({required String titel, required IconData icoon, required Color kleur, required String? deken, required String voer}) {
-    final soort = dekenSoort(deken);
-    final heeftVoer = voer.trim().isNotEmpty;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Icon(icoon, size: 13, color: kleur),
-        const SizedBox(width: 5),
-        Text(titel, style: tekst(10.5, weight: FontWeight.w800, color: kleur).copyWith(letterSpacing: 0.6)),
-      ]),
-      const SizedBox(height: 5),
-      Container(
-        padding: const EdgeInsets.fromLTRB(4, 3, 10, 3),
-        decoration: BoxDecoration(color: _dekenVlak(soort), borderRadius: BorderRadius.circular(99)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 24,
-            height: 20,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(99)),
-            child: DekenIcoon(soort, breedte: 16),
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(kortDeken(deken),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: tekst(12, weight: FontWeight.w800, color: soort == DekenSoort.geen ? const Color(0xFFBDBDBD) : K.tekst)),
-          ),
-        ]),
-      ),
-      const SizedBox(height: 4),
-      Text(heeftVoer ? voer : 'Voer niet ingevuld',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: tekst(11.5, color: heeftVoer ? const Color(0xFFC4C4C4) : const Color(0xFF7A7A7A))),
-    ]);
-  }
+  const _Tegel({required this.paard, required this.stal, this.eigenaar, this.onBewerk});
 
   @override
   Widget build(BuildContext context) {
@@ -376,14 +341,19 @@ class _Tegel extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(paard.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: _titel(19, color: K.wit)),
-                    const SizedBox(height: 10),
-                    _sectie(titel: 'OCHTEND', icoon: Icons.wb_sunny_outlined, kleur: K.perzik, deken: paard.dekenOchtend, voer: paard.voerOchtend),
-                    const SizedBox(height: 10),
-                    Container(height: 1, color: const Color(0x1FFFFFFF)),
-                    const SizedBox(height: 10),
-                    _sectie(titel: 'AVOND', icoon: Icons.nightlight_outlined, kleur: K.lavendel, deken: paard.dekenMiddag, voer: paard.voerAvond),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      const Icon(Icons.person_outline_rounded, size: 15, color: Color(0xFFB5B5B5)),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(eigenaar ?? 'Nog geen eigenaar',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tekst(12.5, weight: FontWeight.w600, color: eigenaar == null ? const Color(0xFF8A8A8A) : const Color(0xFFD0D0D0))),
+                      ),
+                    ]),
                     if (letOp.isNotEmpty) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                         decoration: BoxDecoration(color: _SB.letOpAchter, borderRadius: BorderRadius.circular(10)),

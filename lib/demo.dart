@@ -67,6 +67,8 @@ class DemoData {
         voerAvond: voerA,
         bijgewerktOp: DateTime.now().subtract(const Duration(hours: 20)),
         bijgewerktDoor: 'demo-p2',
+        teltMeeVanaf: id == 'demo-h5' ? DateTime(DateTime.now().year, DateTime.now().month, 15) : null,
+        opStalSinds: id == 'demo-h5' ? DateTime(DateTime.now().year, DateTime.now().month, 12) : null,
         eigenaarId: const {
           'demo-h1': 'demo-g2',
           'demo-h2': 'demo-g3',
@@ -135,6 +137,9 @@ class DemoData {
         'bles': p.bles,
         'bijzonderheden': p.bijzonderheden,
         'geslacht': p.geslacht,
+        'op_stal_sinds': p.opStalSinds?.toIso8601String().substring(0, 10),
+        'telt_mee_vanaf': p.teltMeeVanaf?.toIso8601String().substring(0, 10),
+        'vertrokken_op': p.vertrokkenOp?.toIso8601String().substring(0, 10),
       };
 
   static Map<String, dynamic> stalMap(Stal s) =>

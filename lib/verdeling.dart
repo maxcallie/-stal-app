@@ -33,19 +33,16 @@ Map<String, Stalgenoot> naamIndex(List<Stalgenoot> stalgenoten) {
   return m;
 }
 
-/// Toewijzing van één dienst: (stalgenoot, aandeel) en namen die niet gekoppeld konden worden.
-({List<(Stalgenoot, double)> wie, List<String> onbekend}) toewijzing(String? naam, Map<String, Stalgenoot> index) {
-  final delen = naamDelen(naam);
-  if (delen.isEmpty) return (wie: const [], onbekend: const []);
-  final aandeel = 1 / delen.length;
-  final wie = <(Stalgenoot, double)>[];
+/// Toewijzing van één dienst: wie (ieder telt een volledige dienst) en namen die niet gekoppeld konden worden.
+({List<Stalgenoot> wie, List<String> onbekend}) toewijzing(String? naam, Map<String, Stalgenoot> index) {
+  final wie = <Stalgenoot>[];
   final onbekend = <String>[];
-  for (final d in delen) {
+  for (final d in naamDelen(naam)) {
     final s = index[d.toLowerCase()];
-    if (s != null) {
-      wie.add((s, aandeel));
-    } else {
+    if (s == null) {
       onbekend.add(d);
+    } else if (!wie.contains(s)) {
+      wie.add(s);
     }
   }
   return (wie: wie, onbekend: onbekend);
@@ -63,52 +60,54 @@ extension LabelTekst on Label {
       };
 }
 
-/// Label op basis van gedaan tegenover verwacht. "Te weinig"/"te veel" pas bij minstens 2 diensten verschil.
-Label labelVoor(double gedaan, double verwacht) {
-  if (verwacht <= 0) return gedaan > 0 ? Label.boven : Label.gemiddeld;
-  final r = gedaan / verwacht;
-  final verschil = gedaan - verwacht;
-  if (r < 0.5 && verschil <= -2) return Label.teWeinig;
-  if (r < 0.9) return Label.onder;
-  if (r <= 1.1) return Label.gemiddeld;
-  if (r > 1.5 && verschil >= 2) return Label.teVeel;
-  return Label.boven;
+/// Label op basis van het verschil tussen gedaan en je (naar boven afgeronde) doel.
+Label labelVoor(double gedaan, double doel) {
+  final verschil = gedaan - doel;
+  if (verschil <= -2) return Label.teWeinig;
+  if (verschil < 0) return Label.onder;
+  if (verschil == 0) return Label.gemiddeld;
+  if (verschil < 2) return Label.boven;
+  return Label.teVeel;
 }
 
 class PersoonStand {
   final Stalgenoot stalgenoot;
-  final int paarden;
+  int paarden = 0; // paarden waarvoor diegene deze maand meetelde
   double buiten = 0, binnen = 0;
-  double verwacht = 0;
-  PersoonStand(this.stalgenoot, this.paarden);
+  double verwachtExact = 0;
+  PersoonStand(this.stalgenoot);
   double get gedaan => buiten + binnen;
-  bool get telt => paarden > 0 && !stalgenoot.isBijrijder && !stalgenoot.teltNietMee;
+  /// Doel: het eerlijke deel, altijd naar boven afgerond.
+  double get verwacht => verwachtExact <= 0 ? 0 : (verwachtExact - 1e-9).ceilToDouble();
+  bool get magMeetellen => !stalgenoot.isBijrijder && !stalgenoot.teltNietMee;
+  bool get telt => magMeetellen && paarden > 0;
   Label get label => labelVoor(gedaan, verwacht);
 }
 
 class MaandStand {
-  final List<PersoonStand> mensen; // wie meetelt, plus wie zonder paard toch diensten deed
+  final List<PersoonStand> mensen; // wie meetelt, plus wie zonder meetellen toch diensten deed
   final Map<String, double> onbekend; // agendanaam -> aantal diensten
   final int totaal, bezet, open;
+  final double perPaard; // gemiddeld aantal diensten per meetellend paard
   final int paardenTotaal;
-  MaandStand({required this.mensen, required this.onbekend, required this.totaal, required this.bezet, required this.open, required this.paardenTotaal});
-
-  /// Gemiddeld aantal diensten per paard.
-  double get perPaard => paardenTotaal == 0 ? 0 : bezet / paardenTotaal;
+  MaandStand({required this.mensen, required this.onbekend, required this.totaal, required this.bezet, required this.open, required this.perPaard, required this.paardenTotaal});
 }
 
 String getal(double d) => d == d.roundToDouble() ? d.toStringAsFixed(0) : d.toStringAsFixed(1);
 
 /// Rekent de stand uit voor één maand.
+///
+/// Elke bezette dienst wordt verdeeld over de paarden die op die dag meetellen
+/// (op stal, na "telt mee vanaf", vóór "vertrokken op", eigenaar telt mee).
+/// Zo krijgt iemand die halverwege de maand instapt vanzelf een kleiner deel.
 MaandStand maandStand(DateTime maand, List<Dienst> diensten, List<Stalgenoot> stalgenoten, List<Paard> paarden) {
   final index = naamIndex(stalgenoten);
-  final paardenPer = <String, int>{};
-  for (final p in paarden) {
-    if (p.eigenaarId != null) paardenPer[p.eigenaarId!] = (paardenPer[p.eigenaarId!] ?? 0) + 1;
-  }
-  final stand = {for (final s in stalgenoten) s.id: PersoonStand(s, s.isBijrijder ? 0 : (paardenPer[s.id] ?? 0))};
+  final stand = {for (final s in stalgenoten) s.id: PersoonStand(s)};
+  final telbaar = paarden.where((p) => p.eigenaarId != null && (stand[p.eigenaarId]?.magMeetellen ?? false)).toList();
+  final meegeteld = <String>{};
   final onbekend = <String, double>{};
   var totaal = 0, bezet = 0, open = 0;
+  var paardenSom = 0;
 
   for (final d in diensten) {
     if (d.begintOp.year != maand.year || d.begintOp.month != maand.month) continue;
@@ -118,31 +117,49 @@ MaandStand maandStand(DateTime maand, List<Dienst> diensten, List<Stalgenoot> st
       continue;
     }
     bezet++;
+    // Gedaan: ieder genoemd persoon telt een volledige dienst
     final t = toewijzing(d.naam, index);
-    final aandeel = 1 / (t.wie.length + t.onbekend.length).clamp(1, 99);
-    for (final (s, _) in t.wie) {
+    for (final s in t.wie) {
       final p = stand[s.id]!;
       if (d.soort == 'buiten') {
-        p.buiten += aandeel;
+        p.buiten += 1;
       } else {
-        p.binnen += aandeel;
+        p.binnen += 1;
       }
     }
     for (final n in t.onbekend) {
       final k = n[0].toUpperCase() + n.substring(1);
-      onbekend[k] = (onbekend[k] ?? 0) + aandeel;
+      onbekend[k] = (onbekend[k] ?? 0) + 1;
+    }
+    // Verwacht: deze dienst verdelen over de paarden die vandaag meetellen
+    final vandaag = telbaar.where((p) => p.teltOp(d.begintOp)).toList();
+    paardenSom += vandaag.length;
+    for (final p in vandaag) {
+      stand[p.eigenaarId]!.verwachtExact += 1 / vandaag.length;
+      meegeteld.add(p.id);
     }
   }
 
-  final paardenTotaal = stand.values.where((p) => p.telt).fold<int>(0, (a, p) => a + p.paarden);
-  for (final p in stand.values) {
-    p.verwacht = p.telt && paardenTotaal > 0 ? bezet * p.paarden / paardenTotaal : 0;
+  // Ook zonder diensten deze maand: tel paarden die op de laatste dag meetellen
+  final laatsteDag = DateTime(maand.year, maand.month + 1, 0);
+  for (final p in telbaar) {
+    if (meegeteld.contains(p.id) || p.teltOp(laatsteDag)) stand[p.eigenaarId]!.paarden++;
   }
+
   final mensen = stand.values.where((p) => p.telt || p.gedaan > 0).toList()
     ..sort((a, b) {
-      final ra = a.verwacht == 0 ? 9.0 : a.gedaan / a.verwacht;
-      final rb = b.verwacht == 0 ? 9.0 : b.gedaan / b.verwacht;
-      return ra != rb ? ra.compareTo(rb) : a.stalgenoot.naam.compareTo(b.stalgenoot.naam);
+      final va = a.telt ? a.gedaan - a.verwacht : 99;
+      final vb = b.telt ? b.gedaan - b.verwacht : 99;
+      return va != vb ? va.compareTo(vb) : a.stalgenoot.naam.compareTo(b.stalgenoot.naam);
     });
-  return MaandStand(mensen: mensen, onbekend: onbekend, totaal: totaal, bezet: bezet, open: open, paardenTotaal: paardenTotaal);
+  final gemPaarden = bezet == 0 ? 0.0 : paardenSom / bezet;
+  return MaandStand(
+    mensen: mensen,
+    onbekend: onbekend,
+    totaal: totaal,
+    bezet: bezet,
+    open: open,
+    perPaard: gemPaarden == 0 ? 0 : bezet / gemPaarden,
+    paardenTotaal: stand.values.where((p) => p.telt).fold<int>(0, (a, p) => a + p.paarden),
+  );
 }

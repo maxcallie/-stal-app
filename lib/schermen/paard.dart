@@ -71,41 +71,8 @@ class PaardScherm extends StatelessWidget {
                               if (stal?.naam?.trim().isNotEmpty ?? false) Text(stal!.naam!.trim(), style: tekst(12, color: K.grijs, weight: FontWeight.w600)),
                             ]),
                           ]),
-                          const SizedBox(height: 20),
-                          Text('DEKENS', style: tekst(13, color: K.grijs, weight: FontWeight.w600).copyWith(letterSpacing: 0.4)),
-                          const SizedBox(height: 8),
-                          Row(children: [
-                            Expanded(
-                              child: Labelveld(
-                                label: 'Ochtend · naar buiten',
-                                waarde: p.dekenOchtend ?? '',
-                                achter: K.geelZacht,
-                                labelKleur: K.geelTekst,
-                                icoon: Icons.wb_sunny_outlined,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Labelveld(
-                                label: 'Avond · binnen',
-                                waarde: p.dekenMiddag ?? '',
-                                achter: K.blauwZacht,
-                                labelKleur: K.blauwTekst,
-                                icoon: Icons.nightlight_outlined,
-                              ),
-                            ),
-                          ]),
                           const SizedBox(height: 18),
-                          Text('VOER', style: tekst(13, color: K.grijs, weight: FontWeight.w600).copyWith(letterSpacing: 0.4)),
-                          const SizedBox(height: 8),
-                          Paneel(
-                            padding: const EdgeInsets.all(8),
-                            child: Column(children: [
-                              _VoerRij(label: 'Ochtend', waarde: p.voerOchtend.trim().isEmpty ? 'Niet ingevuld' : p.voerOchtend, icoon: Icons.wb_twilight_rounded),
-                              const SizedBox(height: 8),
-                              _VoerRij(label: 'Avond', waarde: p.voerAvond.trim().isEmpty ? 'Niet ingevuld' : p.voerAvond, icoon: Icons.dark_mode_outlined),
-                            ]),
-                          ),
+                          _Datums(paard: p),
                           if ((p.bijzonderheden ?? '').trim().isNotEmpty) ...[
                             const SizedBox(height: 18),
                             Container(
@@ -217,6 +184,38 @@ class _Gekoppeld extends StatelessWidget {
   }
 }
 
+/// Datums op de paardenkaart.
+class _Datums extends StatelessWidget {
+  final Paard paard;
+  const _Datums({required this.paard});
+
+  @override
+  Widget build(BuildContext context) {
+    String f(DateTime d) => DateFormat('d MMMM yyyy', 'nl').format(d);
+    final regels = [
+      if (paard.opStalSinds != null) ('Op stal sinds', f(paard.opStalSinds!)),
+      if (paard.teltMeeVanaf != null) ('Telt mee in diensten vanaf', f(paard.teltMeeVanaf!)),
+      if (paard.vertrokkenOp != null) ('Vertrokken op', f(paard.vertrokkenOp!)),
+    ];
+    if (regels.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: K.wit, borderRadius: BorderRadius.circular(22)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (l, w) in regels)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              Expanded(child: Text(l, style: tekst(13, color: K.grijs))),
+              Text(w, style: tekst(14, weight: FontWeight.w700)),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
 class _Foto extends StatelessWidget {
   final Paard paard;
   const _Foto({required this.paard});
@@ -268,6 +267,53 @@ class _PaardFormulierState extends State<PaardFormulier> {
   late String _vacht = widget.paard?.vacht ?? 'bruin';
   late bool _bles = widget.paard?.bles ?? false;
   late String? _geslacht = widget.paard?.geslacht;
+  late DateTime? _opStal = widget.paard?.opStalSinds;
+  late DateTime? _teltVanaf = widget.paard?.teltMeeVanaf;
+  late DateTime? _vertrokken = widget.paard?.vertrokkenOp;
+
+  String? _dag(DateTime? d) => d == null
+      ? null
+      : '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Widget _datumVeld(String label, String uitleg, DateTime? waarde, ValueChanged<DateTime?> zet) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: K.wit,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () async {
+            final d = await showDatePicker(
+              context: context,
+              locale: const Locale('nl'),
+              initialDate: waarde ?? DateTime.now(),
+              firstDate: DateTime(2000),
+              lastDate: DateTime(DateTime.now().year + 3),
+            );
+            if (d != null) setState(() => zet(d));
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+            child: Row(children: [
+              const Icon(Icons.event_outlined, size: 20, color: K.grijs),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(label, style: tekst(12, color: K.grijs, weight: FontWeight.w600)),
+                  Text(waarde == null ? 'Niet ingevuld' : DateFormat('d MMMM yyyy', 'nl').format(waarde),
+                      style: tekst(15, weight: FontWeight.w700, color: waarde == null ? K.grijs : K.tekst)),
+                  Text(uitleg, style: tekst(11.5, color: K.grijs)),
+                ]),
+              ),
+              if (waarde != null)
+                IconButton(tooltip: 'Wissen', onPressed: () => setState(() => zet(null)), icon: const Icon(Icons.close_rounded, size: 18)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
   Uint8List? _foto;
   String _fotoExt = 'png';
   bool _bezig = false;
@@ -302,18 +348,19 @@ class _PaardFormulierState extends State<PaardFormulier> {
         'naam': _naam.text.trim(),
         'ras': _leeg(_ras.text),
         'leeftijd': int.tryParse(_leeftijd.text.trim()),
-        'deken_ochtend': _leeg(_dekenO.text),
-        'deken_middag': _leeg(_dekenM.text),
-        'voer_ochtend': _leeg(_voerO.text),
-        'voer_avond': _leeg(_voerA.text),
         'geslacht': _geslacht,
+        'op_stal_sinds': _dag(_opStal),
+        'telt_mee_vanaf': _dag(_teltVanaf),
+        'vertrokken_op': _dag(_vertrokken),
         'stal_id': _stalId,
         'vacht': _vacht,
         'bles': _bles,
         'bijzonderheden': _leeg(_bijz.text),
       };
       if (!_admin) {
-        velden.remove('stal_id');
+        for (final k in ['stal_id', 'op_stal_sinds', 'telt_mee_vanaf', 'vertrokken_op']) {
+          velden.remove(k);
+        }
       }
       final id = await Db.bewaarPaard(widget.paard?.id, velden);
       if (_admin) {
@@ -523,34 +570,16 @@ class _PaardFormulierState extends State<PaardFormulier> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 22),
-                  Text('Dekens', style: kop(17)),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _dekenO,
-                    decoration: const InputDecoration(labelText: 'Deken ochtend (naar buiten)', hintText: 'Bijv. regendeken 100g'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _dekenM,
-                    decoration: const InputDecoration(labelText: 'Deken avond (binnen)', hintText: 'Bijv. staldeken 200g'),
-                  ),
-                  const SizedBox(height: 22),
-                  Text('Voer', style: kop(17)),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _voerO,
-                    maxLines: 2,
-                    minLines: 1,
-                    decoration: const InputDecoration(labelText: 'Voer ochtend'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _voerA,
-                    maxLines: 2,
-                    minLines: 1,
-                    decoration: const InputDecoration(labelText: 'Voer avond'),
-                  ),
+                  if (_admin) ...[
+                    const SizedBox(height: 22),
+                    Text('Op stal en meetellen', style: kop(17)),
+                    const SizedBox(height: 2),
+                    Text('Bepaalt vanaf wanneer de eigenaar voor dit paard meetelt in de verdeling van de diensten.', style: tekst(13, color: K.grijs)),
+                    const SizedBox(height: 10),
+                    _datumVeld('Op stal sinds', 'Als je het weet.', _opStal, (d) => _opStal = d),
+                    _datumVeld('Telt mee in diensten vanaf', 'Leeg = vanaf "op stal sinds".', _teltVanaf, (d) => _teltVanaf = d),
+                    _datumVeld('Vertrokken op', 'Vul in als het paard weggaat, in plaats van het te verwijderen.', _vertrokken, (d) => _vertrokken = d),
+                  ],
                   const SizedBox(height: 22),
                   Text('Let op', style: kop(17)),
                   const SizedBox(height: 8),

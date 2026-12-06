@@ -98,6 +98,12 @@ class Paard {
   final bool bles;
   final String? bijzonderheden;
   final String? geslacht; // ruin of merrie
+  /// Wanneer het paard op stal kwam (als we het weten).
+  final DateTime? opStalSinds;
+  /// Vanaf wanneer de eigenaar voor dit paard meetelt in de diensten (anders: op stal sinds).
+  final DateTime? teltMeeVanaf;
+  /// Laatste dag niet meer meetellen: vanaf deze datum is het paard weg.
+  final DateTime? vertrokkenOp;
 
   Paard({
     required this.id,
@@ -117,6 +123,9 @@ class Paard {
     this.bles = false,
     this.bijzonderheden,
     this.geslacht,
+    this.opStalSinds,
+    this.teltMeeVanaf,
+    this.vertrokkenOp,
   });
 
   factory Paard.fromMap(Map<String, dynamic> m) => Paard(
@@ -137,7 +146,23 @@ class Paard {
         bles: m['bles'] ?? false,
         bijzonderheden: m['bijzonderheden'],
         geslacht: m['geslacht'],
+        opStalSinds: _datum(m['op_stal_sinds']),
+        teltMeeVanaf: _datum(m['telt_mee_vanaf']),
+        vertrokkenOp: _datum(m['vertrokken_op']),
       );
+
+  static DateTime? _datum(dynamic v) => v == null ? null : DateTime.tryParse(v.toString());
+
+  /// Telt dit paard mee op deze dag?
+  bool teltOp(DateTime dag) {
+    final d = DateTime(dag.year, dag.month, dag.day);
+    final vanaf = teltMeeVanaf ?? opStalSinds;
+    if (vanaf != null && d.isBefore(vanaf)) return false;
+    if (vertrokkenOp != null && !d.isBefore(vertrokkenOp!)) return false;
+    return true;
+  }
+
+  bool get isVertrokken => vertrokkenOp != null && !DateTime.now().isBefore(vertrokkenOp!);
 
   String? get geslachtLabel => switch (geslacht) { 'ruin' => 'Ruin', 'merrie' => 'Merrie', _ => null };
 

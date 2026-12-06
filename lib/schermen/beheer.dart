@@ -191,8 +191,8 @@ class _BeheerSchermState extends State<BeheerScherm> {
               style: tekst(12, color: K.oranjeTekst).copyWith(height: 1.4)),
         ],
         const SizedBox(height: 8),
-        Text('Gedaan/verwacht. Het streepje is je eerlijke deel: het aantal diensten naar verhouding van je aantal paarden. '
-            'Een gedeelde dienst ("Lindsey en Moniek") telt voor ieder half.',
+        Text('Gedaan / doel. Het doel (streepje) is je eerlijke deel naar verhouding van je paarden, naar boven afgerond. '
+            'Wie later instapt, telt mee vanaf de datum bij het paard. Een gedeelde dienst telt voor ieder als hele dienst.',
             style: tekst(12, color: K.grijs).copyWith(height: 1.4)),
         const SizedBox(height: 12),
         FilledButton.icon(
