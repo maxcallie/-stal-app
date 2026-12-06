@@ -12,9 +12,12 @@ class Profiel {
 
   Profiel({required this.id, required this.naam, this.agendaNaam, this.agendaKleur, required this.rol, required this.goedgekeurd});
 
-  bool get isAdmin => rol == 'admin' && goedgekeurd;
-  bool get isAgendaBeheer => (rol == 'admin' || rol == 'agendabeheerder') && goedgekeurd;
-  bool get isBijrijder => rol == 'bijrijder';
+  /// Platformbeheerder: ziet en beheert alle stallen.
+  bool get isPlatform => rol == 'admin' && goedgekeurd;
+  /// Beheerder van de gekozen stal (of platformbeheerder).
+  bool get isAdmin => isPlatform || Rollen.stalRol == 'beheerder';
+  bool get isAgendaBeheer => isAdmin || Rollen.stalRol == 'agendabeheerder';
+  bool get isBijrijder => !isAdmin && Rollen.stalRol == 'bijrijder';
   String get voornaam => (agendaNaam?.trim().isNotEmpty ?? false) ? agendaNaam!.trim() : naam.split(' ').first;
 
   factory Profiel.fromMap(Map<String, dynamic> m) => Profiel(
@@ -370,4 +373,36 @@ class Stalgenoot {
         'rol': rol,
         'email': (email?.trim().isEmpty ?? true) ? null : email!.trim(),
       };
+}
+
+
+/// Rol van de ingelogde gebruiker in de gekozen stal.
+class Rollen {
+  static String? stalRol;
+}
+
+/// Een stal op het platform, bereikbaar op stalplan.nl/<slug>.
+class Locatie {
+  final String id;
+  final String naam;
+  final String slug;
+  final bool isTest;
+  Locatie({required this.id, required this.naam, required this.slug, this.isTest = false});
+
+  factory Locatie.fromMap(Map<String, dynamic> m) =>
+      Locatie(id: m['id'], naam: m['naam'] ?? '', slug: m['slug'] ?? '', isTest: m['is_test'] == true);
+}
+
+/// Een functie die per stal aan of uit kan.
+class Functie {
+  final String code;
+  final String naam;
+  final String? omschrijving;
+  final String status; // klaar, ontwikkeling, gepland
+  Functie({required this.code, required this.naam, this.omschrijving, required this.status});
+
+  factory Functie.fromMap(Map<String, dynamic> m) =>
+      Functie(code: m['code'], naam: m['naam'] ?? m['code'], omschrijving: m['omschrijving'], status: m['status'] ?? 'gepland');
+
+  String get statusLabel => switch (status) { 'klaar' => 'Klaar', 'ontwikkeling' => 'In ontwikkeling', _ => 'Gepland' };
 }

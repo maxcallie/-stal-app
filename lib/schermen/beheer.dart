@@ -12,6 +12,7 @@ import 'agendalog.dart';
 import 'indeling.dart';
 import 'overzicht.dart';
 import 'paard.dart';
+import 'platform.dart';
 import 'stalgenoten.dart';
 
 /// Beheer. De beheerder ziet alles; de agendabeheerder alleen de verdeling,
@@ -49,16 +50,27 @@ class _BeheerSchermState extends State<BeheerScherm> {
                 final open = diensten.where((d) => d.open && d.begintOp.isAfter(nu) && d.begintOp.isBefore(nu.add(const Duration(days: 7)))).length;
                 final stand = maandStand(_maand, diensten, stalgenoten, paarden);
                 final gekoppeld = {for (final s in stalgenoten) if (s.profielId != null) s.profielId!};
-                final wachtend = profielen.where((p) => !p.goedgekeurd && !gekoppeld.contains(p.id)).toList();
-                final accounts = profielen.where((p) => p.goedgekeurd).toList();
+                final wachtend = profielen.where((p) => !p.goedgekeurd).toList();
+                // Alleen accounts die bij deze stal horen
+                final accounts = profielen.where((p) => p.goedgekeurd && gekoppeld.contains(p.id)).toList();
+                final weide = Db.heeft('weidediensten');
 
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(14, 48, 14, 120),
                   children: [
                     Row(children: [
                       Expanded(child: Text('Beheer', style: kop(34))),
-                      Pil(ik.isAdmin ? 'Beheerder' : 'Agendabeheerder', achter: K.groen, voor: K.wit),
+                      if (ik.isPlatform)
+                        IconButton(
+                          tooltip: 'Platform',
+                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlatformScherm())),
+                          icon: const Icon(Icons.hub_outlined),
+                        ),
+                      Pil(ik.isPlatform ? 'Platform' : (ik.isAdmin ? 'Beheerder' : 'Agendabeheerder'), achter: K.groen, voor: K.wit),
                     ]),
+                    const SizedBox(height: 2),
+                    Text(Db.locatie?.naam ?? '', style: tekst(14, color: K.grijs, weight: FontWeight.w600)),
+                    if (weide) ...[
                     const SizedBox(height: 16),
                     Row(children: [
                       _tegel('$open', 'open deze week', kleur: open == 0 ? K.tekst : K.oranjeTekst),
@@ -69,6 +81,7 @@ class _BeheerSchermState extends State<BeheerScherm> {
                     ]),
                     const SizedBox(height: 16),
                     _verdelingKaart(stand),
+                    ],
                     if (ik.isAdmin) ...[
                       const SizedBox(height: 14),
                       if (wachtend.isNotEmpty) ...[
@@ -80,6 +93,10 @@ class _BeheerSchermState extends State<BeheerScherm> {
                       const _PaardenBeheer(),
                       const SizedBox(height: 14),
                       _ledenKaart('Accounts', accounts, stalgenoten),
+                      if (!weide) ...[
+                        const SizedBox(height: 14),
+                        Kaart(child: Text('Weidediensten staat uit voor deze stal. Zet het aan op de platformpagina.', style: tekst(13.5, color: K.grijs))),
+                      ],
                       const SizedBox(height: 14),
                       const _Instellingen(),
                     ],
@@ -241,7 +258,7 @@ class _BeheerSchermState extends State<BeheerScherm> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(titel, style: kop(17)),
         const SizedBox(height: 2),
-        Text('Mensen die kunnen inloggen. De rol stel je in bij Stalgenoten.', style: tekst(12.5, color: K.grijs)),
+        Text('Mensen van deze stal die kunnen inloggen. De rol stel je in bij Stalgenoten.', style: tekst(12.5, color: K.grijs)),
         const SizedBox(height: 6),
         if (lijst.isEmpty) Text('Nog niemand.', style: tekst(14, color: K.grijs)),
         for (final p in lijst)
@@ -259,13 +276,19 @@ class _BeheerSchermState extends State<BeheerScherm> {
                     tooltip: 'Opties',
                     onSelected: (k) async {
                       try {
+                        if (k == 'ontkoppel' && perProfiel[p.id] != null) {
+                          await Db.bewaarStalgenoot(perProfiel[p.id]!.id, {'profiel_id': null});
+                        }
                         if (k == 'blokkeer') await Db.werkProfielBij(p.id, {'goedgekeurd': false});
                       } catch (e) {
                         if (mounted) toonMelding(context, 'Mislukt: $e', fout: true);
                       }
                       _herlaadLeden();
                     },
-                    itemBuilder: (_) => const [PopupMenuItem(value: 'blokkeer', child: Text('Toegang intrekken'))],
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'ontkoppel', child: Text('Toegang tot deze stal intrekken')),
+                      if (ik.isPlatform) const PopupMenuItem(value: 'blokkeer', child: Text('Toegang overal intrekken')),
+                    ],
                   ),
           ),
       ]),
@@ -427,8 +450,12 @@ class _InstellingenState extends State<_Instellingen> {
         'woorden_binnen': _binnen.text.trim(),
         'agenda_alleen_lezen': _alleenLezen,
       });
-      final r = await Db.agenda('sync', forceer: true);
-      if (mounted) toonMelding(context, 'Opgeslagen · ${r['aantal'] ?? 0} diensten uit de agenda gehaald');
+      if (Db.heeft('weidediensten') && (ical.isNotEmpty || _agenda.text.trim().isNotEmpty)) {
+        final r = await Db.agenda('sync', forceer: true);
+        if (mounted) toonMelding(context, 'Opgeslagen · ${r['aantal'] ?? 0} diensten uit de agenda gehaald');
+      } else if (mounted) {
+        toonMelding(context, 'Opgeslagen');
+      }
     } catch (e) {
       if (mounted) toonMelding(context, e.toString(), fout: true);
     } finally {
@@ -444,6 +471,7 @@ class _InstellingenState extends State<_Instellingen> {
         const SizedBox(height: 12),
         TextField(controller: _stalNaam, decoration: const InputDecoration(labelText: 'Naam van de stal')),
         const SizedBox(height: 12),
+        if (Db.heeft('weidediensten')) ...[
         TextField(
           controller: _ical,
           obscureText: !_icalZien,
@@ -488,13 +516,14 @@ class _InstellingenState extends State<_Instellingen> {
             style: tekst(12.5, color: K.grijs),
           ),
         ),
+        ],
         const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: _bezig ? null : _bewaarEnSync,
           icon: _bezig
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: K.wit))
               : const Icon(Icons.sync_rounded),
-          label: const Text('Opslaan en agenda ophalen'),
+          label: Text(Db.heeft('weidediensten') ? 'Opslaan en agenda ophalen' : 'Opslaan'),
         ),
       ]),
     );

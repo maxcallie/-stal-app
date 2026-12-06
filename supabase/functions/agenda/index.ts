@@ -4,7 +4,9 @@
 // zet de afspraak op zijn eigen kleur en zet zijn naam bij de locatie (of in de omschrijving).
 // Deze functie doet precies hetzelfde namens de ingelogde stalgenoot.
 //
-// POST body: { "actie": "sync" | "aanmelden" | "afmelden" | "kleuren", "dienst_id"?: string, "forceer"?: boolean }
+// POST body: { "actie": "sync" | "aanmelden" | "afmelden" | "kleuren" | "verwijder_account",
+//              "locatie_id"?: string, "dienst_id"?: string, "forceer"?: boolean }
+// Alles werkt per stal (locatie). Zonder locatie_id kiest de functie de stal van de gebruiker.
 // Een geplande taak (pg_cron) roept sync aan met header x-planner (sleutel uit systeem_geheim).
 //
 // Benodigde secrets: GOOGLE_SERVICE_ACCOUNT (de volledige JSON-sleutel van het service-account)
@@ -126,22 +128,22 @@ const woorden = (s: string) => s.split(",").map((w) => w.trim().toLowerCase()).f
 
 type Profiel = { id: string; naam: string; agenda_naam: string | null; agenda_kleur: string | null; rol: string; goedgekeurd: boolean };
 
-function vindProfiel(profielen: Profiel[], kleur: string | null, naam: string): string | null {
-  if (kleur) {
-    const p = profielen.find((x) => x.agenda_kleur === kleur);
-    if (p) return p.id;
+
+type Genoot = { naam: string; bijnamen: string[] | null; profiel_id: string | null };
+
+// Koppelt een agendanaam aan het account van een stalgenoot (alleen de eerste persoon bij "X en Y")
+function profielVoorNaam(genoten: Genoot[], naam: string): string | null {
+  const eerste = naam.split(/\s+(?:en|and)\s+|\s*[&+\/,]\s*/i)[0]?.trim().toLowerCase();
+  if (!eerste) return null;
+  for (const g of genoten) {
+    const namen = [g.naam, ...(g.bijnamen ?? []), g.naam.split(" ")[0]].map((n) => n.trim().toLowerCase());
+    if (namen.includes(eerste)) return g.profiel_id;
   }
-  const n = naam.trim().toLowerCase();
-  if (!n) return null;
-  const p = profielen.find((x) =>
-    (x.agenda_naam ?? "").trim().toLowerCase() === n || x.naam.trim().toLowerCase() === n ||
-    x.naam.trim().toLowerCase().split(" ")[0] === n
-  );
-  return p?.id ?? null;
+  return null;
 }
 
-async function agendaId(admin: SupabaseClient): Promise<string> {
-  const { data } = await admin.from("instellingen").select("agenda_id").eq("id", 1).single();
+async function agendaId(admin: SupabaseClient, loc: string): Promise<string> {
+  const { data } = await admin.from("instellingen").select("agenda_id").eq("locatie_id", loc).single();
   const id = data?.agenda_id || Deno.env.get("GOOGLE_CALENDAR_ID");
   if (!id) throw new Fout(500, "Er is nog geen agenda ingesteld (instellingen.agenda_id)");
   return id;
@@ -208,15 +210,16 @@ function leesIcal(tekst: string, van: Date, tot: Date): IcalAfspraak[] {
   return uit;
 }
 
-async function icalAdres(admin: SupabaseClient): Promise<string | null> {
-  const { data } = await admin.from("agenda_geheim").select("ical_url").eq("id", 1).maybeSingle();
+async function icalAdres(admin: SupabaseClient, loc: string): Promise<string | null> {
+  const { data } = await admin.from("agenda_geheim").select("ical_url").eq("locatie_id", loc).maybeSingle();
   const url = (data?.ical_url ?? "").trim();
   return url || null;
 }
 
 // ---------- Acties ----------
-async function sync(admin: SupabaseClient, forceer: boolean) {
-  const { data: inst } = await admin.from("instellingen").select("*").eq("id", 1).single();
+async function sync(admin: SupabaseClient, loc: string, forceer: boolean) {
+  const { data: inst } = await admin.from("instellingen").select("*").eq("locatie_id", loc).single();
+  alleenLezen = inst?.agenda_alleen_lezen !== false;
   if (!forceer && inst?.laatste_sync && Date.now() - new Date(inst.laatste_sync).getTime() < 120_000) {
     return { overgeslagen: true, laatste_sync: inst.laatste_sync };
   }
@@ -224,15 +227,16 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
   if (!forceer) {
     const grens = new Date(Date.now() - 120_000).toISOString();
     const { data: claim } = await admin.from("instellingen").update({ laatste_sync: new Date().toISOString() })
-      .eq("id", 1).or(`laatste_sync.is.null,laatste_sync.lt.${grens}`).select("id");
+      .eq("locatie_id", loc).or(`laatste_sync.is.null,laatste_sync.lt.${grens}`).select("id");
     if (!claim || claim.length === 0) return { overgeslagen: true, laatste_sync: inst?.laatste_sync };
   }
-  const ical = await icalAdres(admin);
+  const ical = await icalAdres(admin, loc);
   const van = new Date(); van.setDate(1); van.setMonth(van.getMonth() - 12); van.setHours(0, 0, 0, 0);
   const tot = new Date(Date.now() + 60 * 24 * 3600 * 1000);
   const buiten = woorden(inst?.woorden_buiten ?? "buiten");
   const binnen = woorden(inst?.woorden_binnen ?? "binnen");
-  const { data: profielen } = await admin.from("profielen").select("*").eq("goedgekeurd", true);
+  const { data: genotenData } = await admin.from("stalgenoten").select("naam, bijnamen, profiel_id").eq("locatie_id", loc);
+  const genoten = (genotenData ?? []) as Genoot[];
 
   const rijen: any[] = [];
   const syncTijd = new Date().toISOString();
@@ -249,6 +253,7 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
       const omschrijving = platteTekst(a.omschrijving);
       const naam = wieDoetHet(a.locatie, omschrijving);
       rijen.push({
+        locatie_id: loc,
         google_event_id: a.id,
         soort,
         titel: a.titel,
@@ -257,12 +262,12 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
         naam: naam || null,
         omschrijving: omschrijving || null,
         kleur_id: null,
-        profiel_id: naam ? vindProfiel(profielen ?? [], null, naam) : null,
+        profiel_id: naam ? profielVoorNaam(genoten, naam) : null,
         gesynct_op: syncTijd,
       });
     }
   } else {
-  const kalender = encodeURIComponent(await agendaId(admin));
+  const kalender = encodeURIComponent(await agendaId(admin, loc));
   let pageToken: string | undefined;
   do {
     const q = new URLSearchParams({
@@ -278,6 +283,7 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
       const omschrijving = platteTekst(ev.description);
       const naam = wieDoetHet(ev.location ?? "", omschrijving);
       rijen.push({
+        locatie_id: loc,
         google_event_id: ev.id,
         soort,
         titel: ev.summary ?? "",
@@ -286,7 +292,7 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
         naam: naam || null,
         omschrijving: omschrijving || null,
         kleur_id: ev.colorId ?? null,
-        profiel_id: naam || ev.colorId ? vindProfiel(profielen ?? [], ev.colorId ?? null, naam) : null,
+        profiel_id: naam ? profielVoorNaam(genoten, naam) : null,
         gesynct_op: syncTijd,
       });
     }
@@ -295,30 +301,32 @@ async function sync(admin: SupabaseClient, forceer: boolean) {
   }
 
   // Transactielog: vergelijk met wat er al stond, vóór het bijwerken
-  await logWijzigingen(admin, van, tot, rijen);
+  await logWijzigingen(admin, loc, van, tot, rijen);
 
   if (rijen.length) {
-    const { error } = await admin.from("diensten").upsert(rijen, { onConflict: "google_event_id" });
+    const { error } = await admin.from("diensten").upsert(rijen, { onConflict: "locatie_id,google_event_id" });
     if (error) throw new Fout(500, error.message);
   }
   // Diensten in dit venster die niet meer in de agenda staan: weg
   // (alles wat deze ronde niet is bijgewerkt)
   await admin.from("diensten").delete()
+    .eq("locatie_id", loc)
     .gte("begint_op", van.toISOString()).lte("begint_op", tot.toISOString())
     .or(`gesynct_op.is.null,gesynct_op.lt.${syncTijd}`);
   const nu = new Date().toISOString();
-  await admin.from("instellingen").update({ laatste_sync: nu, agenda_bron: ical ? "ical" : "google" }).eq("id", 1);
+  await admin.from("instellingen").update({ laatste_sync: nu, agenda_bron: ical ? "ical" : "google" }).eq("locatie_id", loc);
   return { aantal: rijen.length, laatste_sync: nu, bron: ical ? "ical" : "google" };
 }
 
 // Vergelijkt de nieuwe agenda met de diensten die al in de database stonden en
 // schrijft elke verandering weg in agenda_log. We zien alleen het verschil tussen
 // twee ophaalmomenten, niet wie het in Google heeft veranderd.
-async function logWijzigingen(admin: SupabaseClient, van: Date, tot: Date, rijen: any[]) {
+async function logWijzigingen(admin: SupabaseClient, loc: string, van: Date, tot: Date, rijen: any[]) {
   const oud = new Map<string, any>();
   for (let vanaf = 0; ; vanaf += 1000) {
     const { data, error } = await admin.from("diensten")
       .select("google_event_id, soort, titel, begint_op, naam")
+      .eq("locatie_id", loc)
       .gte("begint_op", van.toISOString()).lte("begint_op", tot.toISOString())
       .range(vanaf, vanaf + 999);
     if (error) throw new Fout(500, error.message);
@@ -330,7 +338,7 @@ async function logWijzigingen(admin: SupabaseClient, van: Date, tot: Date, rijen
   const vandaag = new Date(); vandaag.setHours(0, 0, 0, 0);
   const log: any[] = [];
   const regel = (soort: string, d: any, o: string | null, n: string | null) =>
-    log.push({ soort, google_event_id: d.google_event_id, dienst_soort: d.soort, dienst_titel: d.titel, dienst_begin: d.begint_op, oud: o, nieuw: n });
+    log.push({ locatie_id: loc, soort, google_event_id: d.google_event_id, dienst_soort: d.soort, dienst_titel: d.titel, dienst_begin: d.begint_op, oud: o, nieuw: n });
   const zelfde = (a: string, b: string) => new Date(a).getTime() === new Date(b).getTime();
 
   for (const r of rijen) {
@@ -361,7 +369,7 @@ async function logWijzigingen(admin: SupabaseClient, van: Date, tot: Date, rijen
 async function aanmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
   const { data: d } = await admin.from("diensten").select("*").eq("id", dienstId).single();
   if (!d) throw new Fout(404, "Dienst niet gevonden");
-  const kalender = encodeURIComponent(await agendaId(admin));
+  const kalender = encodeURIComponent(await agendaId(admin, d.locatie_id));
   // Altijd eerst de actuele afspraak lezen: misschien was iemand je net voor
   const ev = await google(`/calendars/${kalender}/events/${encodeURIComponent(d.google_event_id)}`);
   if (wieDoetHet(ev.location ?? "", platteTekst(ev.description))) throw new Fout(409, "Deze dienst is net door iemand anders genomen");
@@ -375,7 +383,7 @@ async function aanmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
     naam, kleur_id: nieuw.colorId ?? null, profiel_id: ik.id, gesynct_op: new Date().toISOString(),
   }).eq("id", dienstId);
   await admin.from("agenda_log").insert({
-    soort: "genomen", google_event_id: d.google_event_id, dienst_soort: d.soort, dienst_titel: d.titel, dienst_begin: d.begint_op, nieuw: naam,
+    locatie_id: d.locatie_id, soort: "genomen", google_event_id: d.google_event_id, dienst_soort: d.soort, dienst_titel: d.titel, dienst_begin: d.begint_op, nieuw: naam,
   });
   return { ok: true };
 }
@@ -384,7 +392,7 @@ async function afmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
   const { data: d } = await admin.from("diensten").select("*").eq("id", dienstId).single();
   if (!d) throw new Fout(404, "Dienst niet gevonden");
   if (d.profiel_id !== ik.id && ik.rol !== "admin") throw new Fout(403, "Je kunt alleen je eigen dienst afmelden");
-  const kalender = encodeURIComponent(await agendaId(admin));
+  const kalender = encodeURIComponent(await agendaId(admin, d.locatie_id));
   await google(`/calendars/${kalender}/events/${encodeURIComponent(d.google_event_id)}`, {
     method: "PATCH", body: JSON.stringify({ location: "", colorId: null }),
   });
@@ -392,7 +400,7 @@ async function afmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
     naam: null, kleur_id: null, profiel_id: null, gesynct_op: new Date().toISOString(),
   }).eq("id", dienstId);
   await admin.from("agenda_log").insert({
-    soort: "vrijgegeven", google_event_id: d.google_event_id, dienst_soort: d.soort, dienst_titel: d.titel, dienst_begin: d.begint_op, oud: d.naam,
+    locatie_id: d.locatie_id, soort: "vrijgegeven", google_event_id: d.google_event_id, dienst_soort: d.soort, dienst_titel: d.titel, dienst_begin: d.begint_op, oud: d.naam,
   });
   return { ok: true };
 }
@@ -400,6 +408,48 @@ async function afmelden(admin: SupabaseClient, ik: Profiel, dienstId: string) {
 async function kleuren() {
   const res = await google("/colors");
   return { kleuren: res.event };
+}
+
+// Alle stallen met weidediensten ophalen (geplande taak)
+async function syncAlleStallen(admin: SupabaseClient) {
+  const { data: aan } = await admin.from("locatie_functies").select("locatie_id").eq("functie_code", "weidediensten");
+  const uitslag: Record<string, unknown> = {};
+  for (const { locatie_id } of aan ?? []) {
+    const ical = await icalAdres(admin, locatie_id);
+    const { data: inst } = await admin.from("instellingen").select("agenda_id").eq("locatie_id", locatie_id).maybeSingle();
+    if (!ical && !inst?.agenda_id) continue;
+    try {
+      uitslag[locatie_id] = await sync(admin, locatie_id, false);
+    } catch (e) {
+      uitslag[locatie_id] = { fout: (e as Error).message };
+    }
+  }
+  return uitslag;
+}
+
+// Welke stal, en mag deze gebruiker daar iets?
+async function stalVoor(admin: SupabaseClient, ik: Profiel, gevraagd?: string): Promise<{ loc: string; rol: string | null }> {
+  if (gevraagd) {
+    const { data: s } = await admin.from("stalgenoten").select("rol").eq("locatie_id", gevraagd).eq("profiel_id", ik.id).maybeSingle();
+    if (!s && ik.rol !== "admin") throw new Fout(403, "Je hoort niet bij deze stal");
+    return { loc: gevraagd, rol: s?.rol ?? null };
+  }
+  const { data: eigen } = await admin.from("stalgenoten").select("locatie_id, rol").eq("profiel_id", ik.id).limit(1).maybeSingle();
+  if (eigen) return { loc: eigen.locatie_id, rol: eigen.rol };
+  if (ik.rol === "admin") {
+    const { data: l } = await admin.from("locaties").select("id").order("aangemaakt_op").limit(1).single();
+    return { loc: l!.id, rol: null };
+  }
+  throw new Fout(403, "Je hoort nog bij geen enkele stal");
+}
+
+// Account verwijderen (AVG): koppelingen los, daarna het account zelf
+async function verwijderAccount(admin: SupabaseClient, ik: Profiel) {
+  if (ik.rol === "admin") throw new Fout(400, "Het platformbeheerdersaccount kun je hier niet verwijderen");
+  await admin.from("stalgenoten").update({ profiel_id: null }).eq("profiel_id", ik.id);
+  const { error } = await admin.auth.admin.deleteUser(ik.id);
+  if (error) throw new Fout(500, error.message);
+  return { ok: true };
 }
 
 // ---------- Handler ----------
@@ -414,28 +464,33 @@ Deno.serve(async (req) => {
     if (planner) {
       const { data: g } = await admin.from("systeem_geheim").select("planner_token").eq("id", 1).single();
       if (!g?.planner_token || planner !== g.planner_token) throw new Fout(401, "Ongeldige plannersleutel");
-      const { data: inst } = await admin.from("instellingen").select("agenda_alleen_lezen").eq("id", 1).single();
-      alleenLezen = inst?.agenda_alleen_lezen !== false;
-      return json(await sync(admin, false));
+      return json(await syncAlleStallen(admin));
     }
 
     const jwt = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
     const { data: userData, error: userErr } = await admin.auth.getUser(jwt);
     if (userErr || !userData.user) throw new Fout(401, "Niet ingelogd");
     const { data: ik } = await admin.from("profielen").select("*").eq("id", userData.user.id).single();
+    const body = await req.json().catch(() => ({}));
+    if (body.actie === "verwijder_account" && ik) return json(await verwijderAccount(admin, ik));
     if (!ik?.goedgekeurd) throw new Fout(403, "Je account is nog niet goedgekeurd door een beheerder");
 
-    const { data: inst } = await admin.from("instellingen").select("agenda_alleen_lezen").eq("id", 1).single();
+    const { loc, rol } = await stalVoor(admin, ik, body.locatie_id);
+    const { data: inst } = await admin.from("instellingen").select("agenda_alleen_lezen").eq("locatie_id", loc).maybeSingle();
     alleenLezen = inst?.agenda_alleen_lezen !== false;
+    const beheer = ik.rol === "admin" || rol === "beheerder" || rol === "agendabeheerder";
 
-    const body = await req.json().catch(() => ({}));
     if (alleenLezen && (body.actie === "aanmelden" || body.actie === "afmelden")) {
       throw new Fout(403, "De agenda staat op alleen lezen. Aanmelden kan nog niet via de app.");
     }
     switch (body.actie) {
-      case "sync": return json(await sync(admin, body.forceer === true && ik.rol === "admin"));
-      case "aanmelden": return json(await aanmelden(admin, ik, body.dienst_id));
-      case "afmelden": return json(await afmelden(admin, ik, body.dienst_id));
+      case "sync": return json(await sync(admin, loc, body.forceer === true && beheer));
+      case "aanmelden":
+      case "afmelden": {
+        const { data: d } = await admin.from("diensten").select("locatie_id").eq("id", body.dienst_id).maybeSingle();
+        if (!d || d.locatie_id !== loc) throw new Fout(404, "Dienst niet gevonden in deze stal");
+        return json(body.actie === "aanmelden" ? await aanmelden(admin, ik, body.dienst_id) : await afmelden(admin, ik, body.dienst_id));
+      }
       case "kleuren": return json(await kleuren());
       default: throw new Fout(400, "Onbekende actie");
     }

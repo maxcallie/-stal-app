@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'adres.dart';
 import 'config.dart';
 import 'db.dart';
 import 'demo.dart';
@@ -14,6 +15,8 @@ import 'models.dart';
 import 'schermen/beheer.dart';
 import 'schermen/diensten.dart';
 import 'schermen/home.dart';
+import 'schermen/privacy.dart';
+import 'schermen/stal_keuze.dart';
 import 'schermen/stalbord.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -25,6 +28,8 @@ Future<void> main() async {
   if (isDemo) {
     Db.profiel.value = DemoData.profiel;
     Db.instellingen.value = DemoData.instellingen;
+    final l = await Db.laadLocaties(slugUitAdres());
+    if (l == null) await Db.kiesLocatie(DemoData.locaties.first);
     // Toegankelijkheidslaag aan, zodat schermlezers (en de automatische tests) de knoppen vinden
     SemanticsBinding.instance.ensureSemantics();
   }
@@ -72,8 +77,11 @@ class _AuthPoortState extends State<AuthPoort> {
     if (isDemo) return;
     if (sb.auth.currentSession != null) {
       try {
-        await Db.laadProfiel();
-        await Db.laadInstellingen();
+        final p = await Db.laadProfiel();
+        if (p != null && p.goedgekeurd) {
+          final l = await Db.laadLocaties(slugUitAdres());
+          if (l != null && slugUitAdres() != l.slug) zetAdres(l.slug);
+        }
       } catch (_) {}
     } else {
       Db.profiel.value = null;
@@ -97,6 +105,11 @@ class _AuthPoortState extends State<AuthPoort> {
       valueListenable: Db.profiel,
       builder: (context, p, _) {
         if (p == null || !p.goedgekeurd) return WachtScherm(onOpnieuw: _herlaad);
+        if (Db.locatie == null) {
+          // Nog geen stal gekozen: geen stal (wachten), of meerdere (kiezen)
+          if (Db.mijnLocaties.isEmpty && !p.isPlatform) return WachtScherm(onOpnieuw: _herlaad);
+          return const StalKeuzeScherm();
+        }
         return const Shell();
       },
     );
@@ -244,6 +257,13 @@ class _LoginSchermState extends State<LoginScherm> {
                         label: const Text('Inloggen met Google'),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacyScherm())),
+                        child: Text('Privacyverklaring', style: tekst(13, color: K.grijs, weight: FontWeight.w600)),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -304,7 +324,7 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     // Bij openen de agenda bijwerken; fouten hier zijn niet erg.
-    if (!isDemo) Db.agenda('sync').catchError((_) => <String, dynamic>{});
+    if (!isDemo && Db.heeft('weidediensten')) Db.agenda('sync').catchError((_) => <String, dynamic>{});
   }
 
   void ga(int i) => setState(() => _index = i);
@@ -312,16 +332,17 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final admin = Db.profiel.value?.isAgendaBeheer ?? false;
+    final weide = Db.heeft('weidediensten');
     final paginas = <Widget>[
       HomeScherm(naarTab: ga),
       const StalbordScherm(),
-      const DienstenScherm(),
+      if (weide) const DienstenScherm(),
       if (admin) const BeheerScherm(),
     ];
     final iconen = <(IconData, String)>[
       (Icons.home_outlined, 'Home'),
       (Icons.grid_view_outlined, 'Stalbord'),
-      (Icons.calendar_today_outlined, 'Diensten'),
+      if (weide) (Icons.calendar_today_outlined, 'Diensten'),
       if (admin) (Icons.insights_rounded, 'Beheer'),
     ];
     if (_index >= paginas.length) _index = 0;

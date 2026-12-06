@@ -199,4 +199,25 @@ class DemoData {
       AgendaLog(id: 1, tijd: nu.subtract(const Duration(hours: 51)), soort: 'gewijzigd', dienstSoort: 'buiten', dienstTitel: 'Paarden Buitenzetten (vroeg)', dienstBegin: d(6, 7), oud: 'Paarden Buitenzetten', nieuw: 'Paarden Buitenzetten (vroeg)'),
     ];
   }
+
+  static List<Locatie> locaties = [
+    Locatie(id: 'demo-l1', naam: 'Stal De Hoeve', slug: 'dehoeve'),
+    Locatie(id: 'demo-l2', naam: 'Stal Nero', slug: 'nero', isTest: true),
+  ];
+
+  static final Map<String, Set<String>> functiesAan = {
+    'demo-l1': {'weidediensten'},
+    'demo-l2': {'weidediensten', 'ruilen', 'bak'},
+  };
+
+  static final functies = [
+    Functie(code: 'weidediensten', naam: 'Weidediensten', omschrijving: 'Buiten- en binnenzetten plannen, met verdeling naar aantal paarden', status: 'klaar'),
+    Functie(code: 'verzorging', naam: 'Verzorging', omschrijving: 'Deken en voer per paard', status: 'gepland'),
+    Functie(code: 'ruilen', naam: 'Diensten ruilen of overnemen', omschrijving: 'Dienst aanbieden of een verzoek doen om over te nemen', status: 'ontwikkeling'),
+    Functie(code: 'staldiensten', naam: 'Staldiensten en taken', omschrijving: 'Uitmesten, hooi, water, met afvinklijst', status: 'ontwikkeling'),
+    Functie(code: 'bak', naam: 'Bak reserveren en lessen', omschrijving: 'Bakken boeken zonder dubbele boekingen', status: 'ontwikkeling'),
+    Functie(code: 'gezondheid', naam: 'Gezondheidslogboek', omschrijving: 'Hoefsmid, ontworming, vaccinaties', status: 'ontwikkeling'),
+    Functie(code: 'voorraad', naam: 'Voorraad', omschrijving: 'Hooi, krachtvoer en stro', status: 'gepland'),
+    Functie(code: 'kosten', naam: 'Stalhuur en kosten', omschrijving: 'Wie wat betaalt', status: 'gepland'),
+  ];
 }

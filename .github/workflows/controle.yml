@@ -1,0 +1,51 @@
+name: Controleren (zonder online zetten)
+
+on:
+  push:
+    branches-ignore: [main, schermafbeeldingen, schermafbeeldingen-controle]
+
+permissions:
+  contents: write
+
+jobs:
+  bouwen:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Web-bestanden aanvullen
+        run: |
+          flutter create --project-name stal_app --platforms web .
+          rm -rf test
+      - run: flutter pub get
+      - name: Code controleren
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Bouwen
+        run: flutter build web --release --base-href /${{ github.event.repository.name }}/
+      - name: Oude service worker opruimen
+        run: cp tools/opruim_service_worker.js build/web/flutter_service_worker.js
+      - name: Schermafbeeldingen van de demo
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/site && cp -r build/web "/tmp/site/${{ github.event.repository.name }}"
+          (cd /tmp/site && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          cd tools
+          npm init -y >/dev/null
+          npm i playwright@1 >/dev/null 2>&1
+          npx playwright install --with-deps chromium webkit >/dev/null 2>&1
+          BASIS="http://localhost:8080/${{ github.event.repository.name }}/" node schermafbeeldingen.mjs
+          BASIS="http://localhost:8080/${{ github.event.repository.name }}/" node safari_test.mjs || echo "safari-test faalde"
+
+      - name: Schermafbeeldingen bewaren
+        continue-on-error: true
+        run: |
+          cd tools/schermen
+          git init -q -b schermafbeeldingen-controle
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -q -m "Schermafbeeldingen ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" HEAD:schermafbeeldingen-controle
