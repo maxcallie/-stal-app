@@ -56,9 +56,30 @@ jobs:
           git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -q -m "Schermafbeeldingen ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" HEAD:schermafbeeldingen
+      - name: Versie voor GitHub Pages apart zetten
+        run: mv build/web build/github
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: build/web
+          path: build/github
+
+      # Cloudflare Pages: draait op de hoofdmap (straks stalplan.nl), dus base-href /
+      - name: Bouwen voor Cloudflare
+        run: |
+          flutter build web --release --base-href /
+          cp tools/opruim_service_worker.js build/web/flutter_service_worker.js
+      - name: Cloudflare-project aanmaken (eenmalig)
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create stalplan --production-branch=main
+      - name: Online zetten op Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy build/web --project-name=stalplan --branch=main --commit-dirty=true
 
   online:
     needs: bouwen
