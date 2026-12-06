@@ -196,14 +196,6 @@ class _StalbordSchermState extends State<StalbordScherm> {
 
   bool stalSnapLeeg(List<Stal> stallen) => stallen.isEmpty;
 
-  Future<void> _vink(Paard p, bool aan) async {
-    try {
-      await Db.zetVinkje(p.id, _moment, aan);
-    } catch (e) {
-      if (mounted) toonMelding(context, 'Afvinken mislukt: $e', fout: true);
-    }
-  }
-
   /// Kies welk paard in een vrije stal komt. Paarden zonder stal staan bovenaan.
   Future<void> _toewijzen(Stal stal, List<Paard> paarden, List<Stal> stallen) async {
     final nummers = {for (final s in stallen) s.id: s.nummer};
