@@ -57,7 +57,9 @@ jobs:
           git -c user.name=ci -c user.email=ci@localhost commit -q -m "Schermafbeeldingen ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" HEAD:schermafbeeldingen
       - name: Versie voor GitHub Pages apart zetten
-        run: mv build/web build/github
+        run: |
+          mv build/web build/github
+          cp build/github/index.html build/github/404.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/github

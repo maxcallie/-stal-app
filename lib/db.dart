@@ -13,6 +13,112 @@ class Db {
   static final profiel = ValueNotifier<Profiel?>(null);
   static final instellingen = ValueNotifier<Instellingen?>(null);
 
+  // ---------- Stal (locatie) ----------
+  /// De stal waar je nu in werkt; alles hieronder is per stal.
+  static Locatie? locatie;
+  static String get locatieId => locatie!.id;
+  /// Stallen waar je bij hoort (de platformbeheerder: alle stallen).
+  static List<Locatie> mijnLocaties = const [];
+  /// Functies die in deze stal aan staan.
+  static Set<String> functies = const {};
+  static bool heeft(String functie) => functies.contains(functie);
+  static bool get isPlatform => profiel.value?.isPlatform ?? false;
+
+  /// Alle functies uit de catalogus (voor de platformpagina).
+  static Future<List<Functie>> alleFuncties() async {
+    if (isDemo) return DemoData.functies;
+    final data = await sb.from('functies').select().order('volgorde');
+    return data.map(Functie.fromMap).toList();
+  }
+
+  /// Laadt je stallen en kiest de stal uit het adres (stalplan.nl/<slug>).
+  /// Geeft null als er (nog) geen keuze te maken is.
+  static Future<Locatie?> laadLocaties(String? slug) async {
+    if (isDemo) {
+      mijnLocaties = DemoData.locaties;
+    } else if (isPlatform) {
+      final data = await sb.from('locaties').select().order('naam');
+      mijnLocaties = data.map(Locatie.fromMap).toList();
+    } else {
+      final uid = sb.auth.currentUser!.id;
+      final data = await sb.from('stalgenoten').select('rol, locaties(*)').eq('profiel_id', uid);
+      mijnLocaties = [
+        for (final r in data)
+          if (r['locaties'] != null) Locatie.fromMap(r['locaties'] as Map<String, dynamic>)
+      ]..sort((a, b) => a.naam.compareTo(b.naam));
+    }
+    Locatie? gekozen = mijnLocaties.where((l) => l.slug == slug).firstOrNull;
+    if (gekozen == null && mijnLocaties.length == 1 && !isPlatform) gekozen = mijnLocaties.first;
+    if (gekozen != null) await kiesLocatie(gekozen);
+    return gekozen;
+  }
+
+  static Future<void> kiesLocatie(Locatie l) async {
+    locatie = l;
+    if (isDemo) {
+      functies = DemoData.functiesAan[l.id] ?? const {};
+      Rollen.stalRol = 'beheerder';
+    } else {
+      final f = await sb.from('locatie_functies').select('functie_code').eq('locatie_id', l.id);
+      functies = {for (final r in f) r['functie_code'] as String};
+      final uid = sb.auth.currentUser!.id;
+      final mij = await sb.from('stalgenoten').select('rol').eq('locatie_id', l.id).eq('profiel_id', uid).maybeSingle();
+      Rollen.stalRol = mij?['rol'] as String?;
+    }
+    resetLive();
+    await laadInstellingen();
+  }
+
+  // ---------- Platform (alleen platformbeheerder) ----------
+  static Future<Locatie> nieuweLocatie(String naam, String slug, bool test) async {
+    if (isDemo) {
+      final l = Locatie(id: DemoData.nieuwId(), naam: naam, slug: slug, isTest: test);
+      DemoData.locaties = [...DemoData.locaties, l];
+      DemoData.functiesAan[l.id] = {'weidediensten'};
+      return l;
+    }
+    final r = await sb.from('locaties').insert({'naam': naam, 'slug': slug, 'is_test': test}).select().single();
+    final l = Locatie.fromMap(r);
+    await sb.from('instellingen').insert({'locatie_id': l.id, 'stal_naam': naam});
+    await sb.from('locatie_functies').insert({'locatie_id': l.id, 'functie_code': 'weidediensten'});
+    return l;
+  }
+
+  static Future<void> werkLocatieBij(String id, Map<String, dynamic> velden) async {
+    if (isDemo) {
+      DemoData.locaties = [
+        for (final l in DemoData.locaties)
+          l.id == id ? Locatie.fromMap({'id': l.id, 'naam': l.naam, 'slug': l.slug, 'is_test': l.isTest, ...velden}) : l
+      ];
+      return;
+    }
+    await sb.from('locaties').update(velden).eq('id', id);
+    if (velden.containsKey('naam')) await sb.from('instellingen').update({'stal_naam': velden['naam']}).eq('locatie_id', id);
+  }
+
+  static Future<Set<String>> functiesVan(String locatieId) async {
+    if (isDemo) return {...?DemoData.functiesAan[locatieId]};
+    final f = await sb.from('locatie_functies').select('functie_code').eq('locatie_id', locatieId);
+    return {for (final r in f) r['functie_code'] as String};
+  }
+
+  static Future<void> zetFunctie(String locatieId, String code, bool aan) async {
+    if (isDemo) {
+      final set = {...?DemoData.functiesAan[locatieId]};
+      aan ? set.add(code) : set.remove(code);
+      DemoData.functiesAan[locatieId] = set;
+    } else if (aan) {
+      await sb.from('locatie_functies').upsert({'locatie_id': locatieId, 'functie_code': code});
+    } else {
+      await sb.from('locatie_functies').delete().eq('locatie_id', locatieId).eq('functie_code', code);
+    }
+    if (locatie?.id == locatieId) {
+      final f = {...functies};
+      aan ? f.add(code) : f.remove(code);
+      functies = f;
+    }
+  }
+
   // ---------- Profiel ----------
   static Future<Profiel?> laadProfiel() async {
     final uid = sb.auth.currentUser?.id;
@@ -40,7 +146,7 @@ class Db {
   // ---------- Instellingen ----------
   static Future<Instellingen?> laadInstellingen() async {
     if (isDemo) return instellingen.value = DemoData.instellingen;
-    final data = await sb.from('instellingen').select().eq('id', 1).maybeSingle();
+    final data = await sb.from('instellingen').select().eq('locatie_id', locatieId).maybeSingle();
     instellingen.value = data == null ? null : Instellingen.fromMap(data);
     return instellingen.value;
   }
@@ -48,25 +154,25 @@ class Db {
   /// Transactielog van de agenda (alleen beheerders), nieuwste eerst.
   static Future<List<AgendaLog>> agendaLog({int limiet = 500}) async {
     if (isDemo) return DemoData.agendaLog();
-    final data = await sb.from('agenda_log').select().order('tijd', ascending: false).order('id', ascending: false).limit(limiet);
+    final data = await sb.from('agenda_log').select().eq('locatie_id', locatieId).order('tijd', ascending: false).order('id', ascending: false).limit(limiet);
     return [for (final m in data) AgendaLog.fromMap(m)];
   }
 
   /// Geheim iCal-adres: alleen beheerders kunnen het lezen en wijzigen.
   static Future<String?> laadIcal() async {
     if (isDemo) return null;
-    final data = await sb.from('agenda_geheim').select('ical_url').eq('id', 1).maybeSingle();
+    final data = await sb.from('agenda_geheim').select('ical_url').eq('locatie_id', locatieId).maybeSingle();
     return data?['ical_url'] as String?;
   }
 
   static Future<void> bewaarIcal(String? url) async {
     if (isDemo) return;
-    await sb.from('agenda_geheim').upsert({'id': 1, 'ical_url': url, 'bijgewerkt_op': DateTime.now().toUtc().toIso8601String()});
+    await sb.from('agenda_geheim').upsert({'locatie_id': locatieId, 'ical_url': url, 'bijgewerkt_op': DateTime.now().toUtc().toIso8601String()});
   }
 
   static Future<void> bewaarInstellingen(Map<String, dynamic> velden) async {
     if (isDemo) return;
-    await sb.from('instellingen').update(velden).eq('id', 1);
+    await sb.from('instellingen').update(velden).eq('locatie_id', locatieId);
     await laadInstellingen();
   }
 
@@ -75,31 +181,29 @@ class Db {
   static final _paarden = Live<List<Paard>>(() => isDemo ? DemoData.volg(DemoData.paarden) : sb
       .from('paarden')
       .stream(primaryKey: ['id'])
+      .eq('locatie_id', locatieId)
       .order('naam', ascending: true)
       .map((rijen) => rijen.map(Paard.fromMap).toList()));
 
   static final _stallen = Live<List<Stal>>(() => isDemo ? DemoData.volg(DemoData.stallen) : sb
       .from('stallen')
       .stream(primaryKey: ['id'])
+      .eq('locatie_id', locatieId)
       .order('nummer', ascending: true)
       .map((rijen) => rijen.map(Stal.fromMap).toList()..sort((a, b) => a.nummer.compareTo(b.nummer))));
 
   static final _diensten = Live<List<Dienst>>(() => isDemo ? DemoData.volg(DemoData.diensten) : sb
       .from('diensten')
       .stream(primaryKey: ['id'])
+      .eq('locatie_id', locatieId)
       .order('begint_op', ascending: true)
       .map((rijen) => rijen.map(Dienst.fromMap).toList()));
 
   static final _stalgenoten = Live<List<Stalgenoot>>(() => isDemo ? DemoData.volg(DemoData.stalgenoten) : sb
       .from('stalgenoten')
       .stream(primaryKey: ['id'])
+      .eq('locatie_id', locatieId)
       .map((rijen) => rijen.map(Stalgenoot.fromMap).toList()..sort((a, b) => a.naam.toLowerCase().compareTo(b.naam.toLowerCase()))));
-
-  static final _elementen = Live<List<KaartElement>>(() => isDemo ? DemoData.volg(DemoData.elementen) : sb
-      .from('kaart_elementen')
-      .stream(primaryKey: ['id'])
-      .order('aangemaakt_op', ascending: true)
-      .map((rijen) => rijen.map(KaartElement.fromMap).toList()));
 
   /// paard-id → stalgenoten die bijrijder zijn van dat paard
   static final _bijrijders = Live<Map<String, Set<String>>>(() => isDemo ? DemoData.volg(DemoData.bijrijders) : sb
@@ -113,39 +217,6 @@ class Db {
         return m;
       }));
 
-  /// Vinkjes van vandaag, als "moment|paard-id" (bijv. "ochtend|abc…")
-  static String get vandaag {
-    final n = DateTime.now();
-    return '${n.year.toString().padLeft(4, '0')}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
-  }
-
-  static final _vinkjes = Live<Set<String>>(() => isDemo
-      ? DemoData.volg(DemoData.vinkjes)
-      : sb
-          .from('ronde_vinkjes')
-          .stream(primaryKey: ['datum', 'moment', 'paard_id'])
-          .eq('datum', vandaag)
-          .map((rijen) => {for (final r in rijen) '${r['moment']}|${r['paard_id']}'}));
-
-  static Stream<Set<String>> vinkjes() => _vinkjes.stream;
-
-  static Future<void> zetVinkje(String paardId, String moment, bool aan) async {
-    if (isDemo) {
-      final v = {...DemoData.vinkjes.value};
-      aan ? v.add('$moment|$paardId') : v.remove('$moment|$paardId');
-      DemoData.vinkjes.value = v;
-      return;
-    }
-    if (aan) {
-      await sb.from('ronde_vinkjes').upsert({'datum': vandaag, 'moment': moment, 'paard_id': paardId});
-    } else {
-      await sb.from('ronde_vinkjes').delete().eq('datum', vandaag).eq('moment', moment).eq('paard_id', paardId);
-    }
-  }
-
-
-
-  static Stream<List<KaartElement>> elementen() => _elementen.stream;
   static Stream<Map<String, Set<String>>> bijrijders() => _bijrijders.stream;
   static Stream<List<Stalgenoot>> stalgenoten() => _stalgenoten.stream;
 
@@ -193,7 +264,7 @@ class Db {
       return nieuwId;
     }
     if (id == null) {
-      final r = await sb.from('stalgenoten').insert(velden).select('id').single();
+      final r = await sb.from('stalgenoten').insert({...velden, 'locatie_id': locatieId}).select('id').single();
       return r['id'] as String;
     }
     await sb.from('stalgenoten').update(velden).eq('id', id);
@@ -231,7 +302,7 @@ class Db {
 
   /// Na uitloggen: verbindingen opnieuw opbouwen bij de volgende gebruiker.
   static void resetLive() {
-    for (final l in <Live<Object>>[_paarden, _stallen, _diensten, _stalgenoten, _elementen, _bijrijders, _vinkjes]) {
+    for (final l in <Live<Object>>[_paarden, _stallen, _diensten, _stalgenoten, _bijrijders]) {
       l.reset();
     }
   }
@@ -250,7 +321,7 @@ class Db {
     if (id == null) {
       final rij = await sb
           .from('paarden')
-          .insert(velden)
+          .insert({...velden, 'locatie_id': locatieId})
           .select('id')
           .single();
       return rij['id'] as String;
@@ -307,10 +378,6 @@ class Db {
   }
 
   // ---------- Plattegrond ----------
-  static Future<void> verplaatsStal(String id, double x, double y) async {
-    await sb.from('stallen').update({'x': x, 'y': y}).eq('id', id);
-  }
-
   static Future<String> nieuweStal(int nummer, {int gang = 1, String kant = 'links'}) async {
     const x = 0.0, y = 0.0, breedte = 56.0, diepte = 70.0;
     if (isDemo) {
@@ -320,7 +387,7 @@ class Db {
     }
     final res = await sb
         .from('stallen')
-        .insert({'nummer': nummer, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte, 'gang': gang, 'kant': kant})
+        .insert({'locatie_id': locatieId, 'nummer': nummer, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte, 'gang': gang, 'kant': kant})
         .select('id')
         .single();
     return res['id'] as String;
@@ -342,54 +409,6 @@ class Db {
     await sb.from('stallen').update(velden).eq('id', id);
   }
 
-  static Future<String> nieuwElement(String soort, String? naam, double x, double y, double breedte, double diepte) async {
-    if (isDemo) {
-      final e = KaartElement(id: DemoData.nieuwId(), soort: soort, naam: naam, x: x, y: y, breedte: breedte, diepte: diepte);
-      DemoData.elementen.value = [...DemoData.elementen.value, e];
-      return e.id;
-    }
-    final rij = await sb
-        .from('kaart_elementen')
-        .insert({'soort': soort, 'naam': naam, 'x': x, 'y': y, 'breedte': breedte, 'diepte': diepte})
-        .select('id')
-        .single();
-    return rij['id'] as String;
-  }
-
-  static Future<void> werkElementBij(String id, Map<String, dynamic> velden) async {
-    if (isDemo) return DemoData.werkElementBij(id, velden);
-    await sb.from('kaart_elementen').update(velden).eq('id', id);
-  }
-
-  static Future<void> verwijderElement(String id) async {
-    if (isDemo) {
-      DemoData.elementen.value = [for (final e in DemoData.elementen.value) if (e.id != id) e];
-      return;
-    }
-    await sb.from('kaart_elementen').delete().eq('id', id);
-  }
-
-  /// Hele plattegrond leeg, behalve verankerde onderdelen. Paarden blijven bestaan (zonder stal), tenzij [ookPaarden].
-  static Future<void> kaartLeegmaken({bool ookPaarden = false}) async {
-    if (isDemo) {
-      DemoData.stallen.value = [for (final s in DemoData.stallen.value) if (s.vergrendeld) s];
-      DemoData.elementen.value = [for (final e in DemoData.elementen.value) if (e.vergrendeld) e];
-      if (ookPaarden) DemoData.paarden.value = [];
-      return;
-    }
-    const geen = '00000000-0000-0000-0000-000000000000';
-    if (ookPaarden) {
-      final rijen = await sb.from('paarden').select('foto_pad');
-      final fotos = [for (final r in rijen) if (r['foto_pad'] != null) r['foto_pad'] as String];
-      if (fotos.isNotEmpty) await sb.storage.from('paardenfotos').remove(fotos);
-      await sb.from('paarden').delete().neq('id', geen);
-    }
-    // Verankerde onderdelen blijven staan
-    await sb.from('stallen').delete().eq('vergrendeld', false);
-    await sb.from('kaart_elementen').delete().eq('vergrendeld', false);
-  }
-
-  // ---------- Google Agenda (via Edge Function) ----------
   static Future<Map<String, dynamic>> agenda(String actie, {String? dienstId, bool forceer = false}) async {
     if (isDemo) {
       if (actie == 'aanmelden' || actie == 'afmelden') {
@@ -415,6 +434,7 @@ class Db {
     try {
       final res = await sb.functions.invoke('agenda', body: {
         'actie': actie,
+        if (locatie != null && actie != 'verwijder_account') 'locatie_id': locatieId,
         if (dienstId != null) 'dienst_id': dienstId,
         if (forceer) 'forceer': true,
       });
@@ -462,3 +482,6 @@ class Live<T> {
     _laatst = null;
   }
 }
+
+
+/// Rol van de ingelogde gebruiker in de gekozen stal (gezet door Db.kiesLocatie).

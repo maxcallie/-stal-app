@@ -1,9 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
+import '../bestand.dart';
 import '../db.dart';
+import '../demo.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'privacy.dart';
 
 /// Eigen naam en agendakleur. De kleur en naam komen op de afspraak als je een dienst neemt.
 class ProfielScherm extends StatefulWidget {
@@ -43,6 +48,47 @@ class _ProfielSchermState extends State<ProfielScherm> {
       if (mounted) toonMelding(context, tekstje, fout: true);
     } finally {
       if (mounted) setState(() => _bezig = false);
+    }
+  }
+
+  Future<void> _download() async {
+    try {
+      final uid = _ik.id;
+      final Map<String, dynamic> gegevens;
+      if (isDemo) {
+        gegevens = {'profiel': {'naam': _ik.naam, 'agenda_naam': _ik.agendaNaam}};
+      } else {
+        final profiel = await sb.from('profielen').select().eq('id', uid).single();
+        final stallen = await sb.from('stalgenoten').select('naam, bijnamen, rol, email, locaties(naam, slug)').eq('profiel_id', uid);
+        final diensten = await sb.from('diensten').select('titel, soort, begint_op, naam').eq('profiel_id', uid).order('begint_op');
+        gegevens = {
+          'gedownload_op': DateTime.now().toIso8601String(),
+          'account': {'e-mail': sb.auth.currentUser?.email, ...profiel},
+          'stallen': stallen,
+          'diensten_op_jouw_naam': diensten,
+        };
+      }
+      final tekst = const JsonEncoder.withIndent('  ').convert(gegevens);
+      downloadBestand('Stalplan mijn gegevens.json', utf8.encode(tekst), 'application/json');
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Downloaden mislukt: $e', fout: true);
+    }
+  }
+
+  Future<void> _verwijder() async {
+    final ok = await bevestig(
+      context,
+      'Account verwijderen?',
+      'Je account wordt verwijderd en je kunt daarna niet meer inloggen. Je stal houdt je naam in de planning, maar niet meer gekoppeld aan een account. Dit kan niet ongedaan worden gemaakt.',
+      ja: 'Verwijderen',
+    );
+    if (!ok) return;
+    try {
+      await Db.agenda('verwijder_account');
+      await sb.auth.signOut();
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } catch (e) {
+      if (mounted) toonMelding(context, 'Verwijderen mislukt: $e', fout: true);
     }
   }
 
@@ -101,6 +147,29 @@ class _ProfielSchermState extends State<ProfielScherm> {
                 },
                 child: const Text('Uitloggen'),
               ),
+              const SizedBox(height: 28),
+              Text('Privacy', style: kop(17)),
+              const SizedBox(height: 4),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.privacy_tip_outlined),
+                title: const Text('Privacyverklaring'),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacyScherm())),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('Mijn gegevens downloaden'),
+                subtitle: const Text('Alles wat Stalplan over jou bewaart, als bestand'),
+                onTap: _download,
+              ),
+              if (!_ik.isPlatform)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.delete_forever_outlined, color: K.oranje),
+                  title: Text('Account verwijderen', style: tekst(15, color: K.oranje, weight: FontWeight.w600)),
+                  onTap: _verwijder,
+                ),
             ],
           );
         },

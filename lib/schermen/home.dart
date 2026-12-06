@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'diensten.dart';
 import 'paard.dart';
+import 'stal_keuze.dart';
 import 'profiel.dart';
 
 class HomeScherm extends StatelessWidget {
@@ -37,7 +38,35 @@ class HomeScherm extends StatelessWidget {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 52, 16, 130),
               children: [
-                const Align(alignment: Alignment.centerLeft, child: StalplanMerk(grootte: 22)),
+                Row(children: [
+                  const StalplanMerk(grootte: 22),
+                  const Spacer(),
+                  if (Db.mijnLocaties.length > 1 || Db.isPlatform)
+                    Semantics(
+                      button: true,
+                      label: 'Stal wisselen, nu ${Db.locatie?.naam ?? ''}',
+                      excludeSemantics: true,
+                      child: Material(
+                        color: const Color(0x99FFFFFF),
+                        shape: const StadiumBorder(side: BorderSide(color: Color(0xD9FFFFFF))),
+                        child: InkWell(
+                          customBorder: const StadiumBorder(),
+                          onTap: () => kiesAndereStal(context),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 150),
+                                child: Text(Db.locatie?.naam ?? 'Stal', overflow: TextOverflow.ellipsis, style: tekst(13, weight: FontWeight.w700)),
+                              ),
+                              if (Db.locatie?.isTest ?? false) ...[const SizedBox(width: 6), const Pil('test', achter: K.lavendel)],
+                              const Icon(Icons.expand_more_rounded, size: 18),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                ]),
                 const SizedBox(height: 18),
                 // Kop: groet en profiel
                 Row(children: [
@@ -91,6 +120,7 @@ class HomeScherm extends StatelessWidget {
                     ]);
                   },
                 ),
+                if (Db.heeft('weidediensten')) ...[
                 const SizedBox(height: 16),
                 PilPaar(
                   links: ('Stalbord', Icons.grid_view_outlined, () => naarTab(1), K.achtergrond),
@@ -120,6 +150,7 @@ class HomeScherm extends StatelessWidget {
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: PaneelRij(child: DienstRij(dienst: d, compact: true, donker: true))),
                   ]),
                 ),
+                ],
                 const SizedBox(height: 14),
                 Sectiekop('Paarden', actie: 'Stalbord  ›', onActie: () => naarTab(1)),
                 SizedBox(

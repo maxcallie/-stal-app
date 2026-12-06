@@ -146,5 +146,15 @@ await test('delen als afbeelding', '&tab=3', async (p) => {
   return (await p.getByRole('button', { name: /^Delen$/ }).count()) > 0 ? 'OK' : 'knop niet klaar';
 });
 
+await test('teststal en platform', '&stal=nero&tab=3', async (p) => {
+  await p.screenshot({ path: 'schermen/25-teststal-beheer.png' });
+  const naam = (await p.getByText('Stal Nero').count()) > 0;
+  await tik(p, p.getByRole('button', { name: 'Platform' }).first());
+  await p.screenshot({ path: 'schermen/26-platform.png' });
+  await tik(p, p.getByRole('button', { name: /Stal Nero instellen/ }).first());
+  await p.screenshot({ path: 'schermen/27-stal-instellen.png' });
+  return `teststal ${naam ? 'OK' : 'niet gezien'}, platform ${(await p.getByText(/Functies/).count()) > 0 ? 'OK' : 'niet gezien'}`;
+});
+
 writeFileSync('schermen/log.txt', log.join('\n') + '\n');
 await browser.close();
