@@ -6,24 +6,16 @@ import 'package:intl/intl.dart';
 import '../db.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../verdeling.dart';
 import '../widgets.dart';
 
 /// Maandoverzicht voor de beheerder: hoeveel diensten er waren, wie wat deed,
 /// wat er nog open staat en hoe de afgelopen maanden verliepen.
 class MaandOverzicht extends StatefulWidget {
   final DateTime maand;
-  final List<Profiel> profielen;
-  const MaandOverzicht({super.key, required this.maand, required this.profielen});
+  const MaandOverzicht({super.key, required this.maand});
   @override
   State<MaandOverzicht> createState() => _MaandOverzichtState();
-}
-
-class _Persoon {
-  final String naam;
-  final bool account;
-  int buiten = 0, binnen = 0;
-  _Persoon(this.naam, this.account);
-  int get totaal => buiten + binnen;
 }
 
 class _MaandOverzichtState extends State<MaandOverzicht> {
@@ -36,25 +28,6 @@ class _MaandOverzichtState extends State<MaandOverzicht> {
     return s[0].toUpperCase() + s.substring(1);
   }
 
-  List<_Persoon> _perPersoon(List<Dienst> inMaand) {
-    final leden = widget.profielen.where((p) => p.goedgekeurd);
-    final mensen = <String, _Persoon>{for (final p in leden) p.id: _Persoon(p.voornaam, true)};
-    for (final d in inMaand) {
-      if (d.open) continue;
-      final naam = (d.naam ?? '').trim();
-      final sleutel = d.profielId ?? 'naam:${naam.toLowerCase()}';
-      final p = mensen.putIfAbsent(sleutel, () => _Persoon(naam.isEmpty ? 'Onbekend' : naam, d.profielId != null));
-      if (d.soort == 'buiten') {
-        p.buiten++;
-      } else {
-        p.binnen++;
-      }
-    }
-    final lijst = mensen.values.toList()
-      ..sort((a, b) => b.totaal != a.totaal ? b.totaal.compareTo(a.totaal) : a.naam.compareTo(b.naam));
-    return lijst;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -65,14 +38,16 @@ class _MaandOverzichtState extends State<MaandOverzicht> {
         const Positioned.fill(child: GlasAchtergrond()),
         StreamBuilder<List<Dienst>>(
           stream: Db.diensten(),
-          builder: (context, snap) {
+          builder: (context, snap) => StreamBuilder<List<Stalgenoot>>(
+          stream: Db.stalgenoten(),
+          builder: (context, sg) => StreamBuilder<List<Paard>>(
+          stream: Db.paarden(),
+          builder: (context, ps) {
             final alle = snap.data ?? const <Dienst>[];
             final inMaand = alle.where((d) => _inMaand(d.begintOp, _maand)).toList()..sort((a, b) => a.begintOp.compareTo(b.begintOp));
-            final bezet = inMaand.where((d) => !d.open).length;
             final open = inMaand.where((d) => d.open).toList();
-            final mensen = _perPersoon(inMaand);
-            final actief = mensen.where((p) => p.totaal > 0).toList();
-            final gemiddeld = actief.isEmpty ? 0.0 : bezet / actief.length;
+            final stand = maandStand(_maand, alle, sg.data ?? const [], ps.data ?? const []);
+            final bezet = stand.bezet;
             final procent = inMaand.isEmpty ? 0 : (bezet * 100 / inMaand.length).round();
 
             return ListView(
@@ -102,23 +77,25 @@ class _MaandOverzichtState extends State<MaandOverzicht> {
                 Row(children: [
                   _Tegel(getal: '${open.length}', label: 'nog open', kleur: open.isEmpty ? K.tekst : K.oranjeTekst),
                   const SizedBox(width: 8),
-                  _Tegel(getal: gemiddeld.toStringAsFixed(gemiddeld == gemiddeld.roundToDouble() ? 0 : 1), label: 'gemiddeld per persoon'),
+                  _Tegel(getal: getal(stand.perPaard), label: 'diensten per paard'),
                 ]),
                 const SizedBox(height: 14),
-                _PerPersoonKaart(mensen: mensen, gemiddeld: gemiddeld, bezet: bezet),
+                _PerPersoonKaart(stand: stand),
                 const SizedBox(height: 14),
                 _OpenKaart(open: open),
                 const SizedBox(height: 14),
                 _VerloopKaart(alle: alle, tot: _maand),
                 const SizedBox(height: 10),
                 Text(
-                  'Wie een dienst deed, haalt de app uit de agenda (locatie of omschrijving). '
-                  'Namen die niet bij een account horen staan er ook in, met "geen account" erbij.',
+                  'Wie een dienst deed, haalt de app uit de agenda (locatie of omschrijving) en koppelt dat aan een stalgenoot via naam of bijnaam. '
+                  'Je eerlijke deel hangt af van je aantal paarden; bijrijders tellen niet mee.',
                   style: tekst(12, color: K.grijs).copyWith(height: 1.45),
                 ),
               ],
             );
           },
+        ),
+        ),
         ),
       ]),
     );
@@ -145,40 +122,39 @@ class _Tegel extends StatelessWidget {
 }
 
 class _PerPersoonKaart extends StatelessWidget {
-  final List<_Persoon> mensen;
-  final double gemiddeld;
-  final int bezet;
-  const _PerPersoonKaart({required this.mensen, required this.gemiddeld, required this.bezet});
+  final MaandStand stand;
+  const _PerPersoonKaart({required this.stand});
+
+  static const _paars = Color(0xFF8B79C9);
 
   @override
   Widget build(BuildContext context) {
-    final hoogste = mensen.fold<int>(1, (a, p) => math.max(a, p.totaal));
-    final schaal = math.max(hoogste.toDouble(), gemiddeld * 1.3);
+    final mensen = stand.mensen;
+    final schaal = mensen.fold<double>(1, (a, p) => math.max(a, math.max(p.gedaan, p.verwacht * 1.2)));
     return Kaart(
       kleur: K.munt,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(child: Text('Per persoon', style: kop(18, weight: FontWeight.w700))),
-          _Legenda(kleur: K.paneel, label: 'buiten'),
+          const _Legenda(kleur: K.paneel, label: 'buiten'),
           const SizedBox(width: 10),
-          const _Legenda(kleur: Color(0xFF8B79C9), label: 'binnen'),
+          const _Legenda(kleur: _paars, label: 'binnen'),
         ]),
         const SizedBox(height: 12),
-        if (mensen.isEmpty) Text('Nog geen stalgenoten.', style: tekst(14, color: K.grijs)),
+        if (mensen.isEmpty) Text('Nog niemand telt mee. Koppel paarden aan hun eigenaar.', style: tekst(14, color: K.grijs)),
         for (final p in mensen) ...[
           Row(children: [
             SizedBox(
               width: 92,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(14, weight: FontWeight.w700)),
-                if (!p.account) Text('geen account', style: tekst(10.5, color: K.grijs, weight: FontWeight.w600)),
+                Text(p.stalgenoot.naam, maxLines: 1, overflow: TextOverflow.ellipsis, style: tekst(14, weight: FontWeight.w700)),
+                Text(p.telt ? '${p.paarden} paard${p.paarden == 1 ? '' : 'en'}' : 'telt niet mee', style: tekst(10.5, color: K.grijs, weight: FontWeight.w600)),
               ]),
             ),
             Expanded(
               child: LayoutBuilder(builder: (context, c) {
                 final b = c.maxWidth * p.buiten / schaal;
                 final i = c.maxWidth * p.binnen / schaal;
-                final streep = gemiddeld > 0 ? c.maxWidth * gemiddeld / schaal : null;
                 return SizedBox(
                   height: 22,
                   child: Stack(children: [
@@ -196,37 +172,58 @@ class _PerPersoonKaart extends StatelessWidget {
                         Container(
                           width: i,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF8B79C9),
+                            color: _paars,
                             borderRadius: BorderRadius.horizontal(right: const Radius.circular(99), left: Radius.circular(p.buiten == 0 ? 99 : 0)),
                           ),
                         ),
                     ]),
-                    if (streep != null) Positioned(left: streep - 1, top: 0, bottom: 0, child: Container(width: 2, color: const Color(0x66111111))),
+                    if (p.verwacht > 0)
+                      Positioned(left: c.maxWidth * p.verwacht / schaal - 1, top: 0, bottom: 0, child: Container(width: 2, color: const Color(0x99111111))),
                   ]),
                 );
               }),
             ),
             const SizedBox(width: 10),
             SizedBox(
-              width: 58,
+              width: 52,
               child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text('${p.totaal}', style: kop(17, weight: FontWeight.w700)),
-                Text(bezet == 0 ? '–' : '${(p.totaal * 100 / bezet).round()}%', style: tekst(11, color: K.grijs, weight: FontWeight.w600)),
+                Text(getal(p.gedaan), style: kop(17, weight: FontWeight.w700)),
+                if (p.telt) Text('van ${getal(p.verwacht)}', style: tekst(11, color: K.grijs, weight: FontWeight.w600)),
               ]),
             ),
           ]),
-          if (p.totaal > 0)
-            Padding(
-              padding: const EdgeInsets.only(left: 92, top: 2),
-              child: Text('${p.buiten} buiten · ${p.binnen} binnen', style: tekst(11.5, color: K.grijs)),
-            ),
+          Padding(
+            padding: const EdgeInsets.only(left: 92, top: 3),
+            child: Row(children: [
+              Text('${getal(p.buiten)} buiten · ${getal(p.binnen)} binnen', style: tekst(11.5, color: K.grijs)),
+              const Spacer(),
+              if (p.telt) Text(p.label.tekst, style: tekst(11.5, weight: FontWeight.w800, color: _labelKleur(p.label))),
+            ]),
+          ),
           const SizedBox(height: 12),
         ],
-        Text('Streepje = gemiddelde (${gemiddeld.toStringAsFixed(1)}). Percentage = aandeel van alle bezette diensten.',
+        if (stand.onbekend.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Niet herkend: ${stand.onbekend.entries.map((e) => '${e.key} (${getal(e.value)})').join(', ')}. '
+              'Voeg ze toe als stalgenoot of als andere schrijfwijze.',
+              style: tekst(12, color: K.oranjeTekst).copyWith(height: 1.4),
+            ),
+          ),
+        Text('Het streepje is het eerlijke deel: ${getal(stand.perPaard)} diensten per paard deze maand.',
             style: tekst(12, color: K.grijs).copyWith(height: 1.4)),
       ]),
     );
   }
+
+  Color _labelKleur(Label l) => switch (l) {
+        Label.teWeinig => const Color(0xFFB4561A),
+        Label.onder => const Color(0xFF9A6A1E),
+        Label.gemiddeld => K.tekst,
+        Label.boven => const Color(0xFF5B48A8),
+        Label.teVeel => const Color(0xFF4A3796),
+      };
 }
 
 class _Legenda extends StatelessWidget {

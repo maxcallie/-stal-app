@@ -13,6 +13,8 @@ class Profiel {
   Profiel({required this.id, required this.naam, this.agendaNaam, this.agendaKleur, required this.rol, required this.goedgekeurd});
 
   bool get isAdmin => rol == 'admin' && goedgekeurd;
+  bool get isAgendaBeheer => (rol == 'admin' || rol == 'agendabeheerder') && goedgekeurd;
+  bool get isBijrijder => rol == 'bijrijder';
   String get voornaam => (agendaNaam?.trim().isNotEmpty ?? false) ? agendaNaam!.trim() : naam.split(' ').first;
 
   factory Profiel.fromMap(Map<String, dynamic> m) => Profiel(
@@ -88,6 +90,7 @@ class Paard {
   final String voerOchtend;
   final String voerAvond;
   final String? stalId;
+  /// Stalgenoot die eigenaar (of aanspreekpunt) is van dit paard.
   final String? eigenaarId;
   final String? bijgewerktDoor;
   final DateTime? bijgewerktOp;
@@ -125,7 +128,7 @@ class Paard {
         voerOchtend: m['voer_ochtend'] ?? '',
         voerAvond: m['voer_avond'] ?? '',
         stalId: m['stal_id'],
-        eigenaarId: m['eigenaar_id'],
+        eigenaarId: m['eigenaar_stalgenoot_id'],
         bijgewerktDoor: m['bijgewerkt_door'],
         bijgewerktOp: m['bijgewerkt_op'] == null ? null : DateTime.parse(m['bijgewerkt_op']).toLocal(),
         vacht: m['vacht'] ?? 'bruin',
@@ -296,4 +299,42 @@ class AgendaLog {
         oud: m['oud'],
         nieuw: m['nieuw'],
       );
+}
+
+
+/// Iemand op stal, met of zonder account in de app.
+class Stalgenoot {
+  final String id;
+  final String naam;
+  final List<String> bijnamen;
+  final String rol; // stalgenoot, bijrijder, agendabeheerder, beheerder
+  final String? email;
+  final String? profielId;
+
+  Stalgenoot({required this.id, required this.naam, this.bijnamen = const [], this.rol = 'stalgenoot', this.email, this.profielId});
+
+  bool get isBijrijder => rol == 'bijrijder';
+
+  String get rolLabel => switch (rol) {
+        'bijrijder' => 'Bijrijder',
+        'agendabeheerder' => 'Agendabeheerder',
+        'beheerder' => 'Beheerder',
+        _ => 'Stalgenoot',
+      };
+
+  factory Stalgenoot.fromMap(Map<String, dynamic> m) => Stalgenoot(
+        id: m['id'],
+        naam: m['naam'] ?? '',
+        bijnamen: [for (final b in (m['bijnamen'] as List? ?? const [])) b.toString()],
+        rol: m['rol'] ?? 'stalgenoot',
+        email: m['email'],
+        profielId: m['profiel_id'],
+      );
+
+  Map<String, dynamic> toMap() => {
+        'naam': naam.trim(),
+        'bijnamen': bijnamen,
+        'rol': rol,
+        'email': (email?.trim().isEmpty ?? true) ? null : email!.trim(),
+      };
 }

@@ -119,16 +119,6 @@ class HomeScherm extends StatelessWidget {
                   ]),
                 ),
                 const SizedBox(height: 14),
-                StreamBuilder<List<Mededeling>>(
-                  stream: Db.mededelingen(),
-                  builder: (context, s) {
-                    final lijst = (s.data ?? const <Mededeling>[]).take(3).toList();
-                    return Column(
-                      children: [for (final m in lijst) Padding(padding: const EdgeInsets.only(bottom: 10), child: MededelingKaart(m))],
-                    );
-                  },
-                ),
-                const SizedBox(height: 4),
                 Sectiekop('Paarden', actie: 'Stalbord  ›', onActie: () => naarTab(1)),
                 SizedBox(
                   height: 88,
@@ -272,37 +262,3 @@ class _WeekKaart extends StatelessWidget {
   }
 }
 
-class MededelingKaart extends StatelessWidget {
-  final Mededeling m;
-  final Widget? acties;
-  const MededelingKaart(this.m, {super.key, this.acties});
-
-  @override
-  Widget build(BuildContext context) {
-    final wanneer = DateFormat('d MMM, HH:mm', 'nl').format(m.aangemaaktOp);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-      decoration: BoxDecoration(
-        color: K.lavendel,
-        borderRadius: BorderRadius.circular(26),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          RingIcoon(m.vastgepind ? Icons.push_pin_outlined : Icons.campaign_outlined, grootte: 38),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Mededeling · $wanneer', style: tekst(12, color: K.blauwTekst, weight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text(m.titel, style: tekst(15, weight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              Text(m.bericht, style: tekst(13, color: const Color(0xFF3A3346)).copyWith(height: 1.45)),
-            ]),
-          ),
-          if (acties != null) acties!,
-        ],
-      ),
-    );
-  }
-}

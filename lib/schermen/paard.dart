@@ -119,7 +119,7 @@ class PaardScherm extends StatelessWidget {
                             ),
                           ],
                           const SizedBox(height: 14),
-                          _Gekoppeld(paardId: p.id),
+                          _Gekoppeld(paard: p),
                           if (p.bijgewerktOp != null)
                             FutureBuilder<List<Profiel>>(
                               future: Db.profielen(),
@@ -152,10 +152,12 @@ class PaardScherm extends StatelessWidget {
                 Positioned(
                   top: 44,
                   right: 16,
-                  child: StreamBuilder<Map<String, Set<String>>>(
-                    stream: Db.eigenaren(),
+                  child: StreamBuilder<List<Stalgenoot>>(
+                    stream: Db.stalgenoten(),
+                    builder: (context, sg) => StreamBuilder<Map<String, Set<String>>>(
+                    stream: Db.bijrijders(),
                     builder: (context, es) {
-                      if (!Db.magPaardBewerken(p.id, es.data ?? const {})) return const SizedBox.shrink();
+                      if (!Db.magPaardBewerken(p, es.data ?? const {}, sg.data ?? const [])) return const SizedBox.shrink();
                       return Glas(
                         child: IconButton(
                           tooltip: 'Paard bewerken',
@@ -164,6 +166,7 @@ class PaardScherm extends StatelessWidget {
                         ),
                       );
                     },
+                  ),
                   ),
                 ),
               ]);
@@ -175,34 +178,40 @@ class PaardScherm extends StatelessWidget {
   }
 }
 
-/// Laat zien aan welke accounts het paard gekoppeld is.
+/// Laat zien wie eigenaar en bijrijder van het paard is.
 class _Gekoppeld extends StatelessWidget {
-  final String paardId;
-  const _Gekoppeld({required this.paardId});
+  final Paard paard;
+  const _Gekoppeld({required this.paard});
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<Map<String, Set<String>>>(
-      stream: Db.eigenaren(),
-      builder: (context, es) {
-        final ids = es.data?[paardId] ?? const <String>{};
-        if (ids.isEmpty) return const SizedBox.shrink();
-        return FutureBuilder<List<Profiel>>(
-          future: Db.profielen(),
-          builder: (context, ps) {
-            final namen = [for (final x in ps.data ?? const <Profiel>[]) if (ids.contains(x.id)) x.voornaam];
-            if (namen.isEmpty) return const SizedBox.shrink();
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(children: [
-                const Icon(Icons.people_outline_rounded, size: 16, color: K.grijs),
-                const SizedBox(width: 6),
-                Expanded(child: Text('Gekoppeld aan ${namen.join(', ')}', style: tekst(13, color: K.grijs, weight: FontWeight.w500))),
-              ]),
-            );
-          },
-        );
-      },
+    return StreamBuilder<List<Stalgenoot>>(
+      stream: Db.stalgenoten(),
+      builder: (context, sg) => StreamBuilder<Map<String, Set<String>>>(
+        stream: Db.bijrijders(),
+        builder: (context, bs) {
+          final alle = sg.data ?? const <Stalgenoot>[];
+          final eigenaar = alle.where((s) => s.id == paard.eigenaarId).firstOrNull;
+          final ids = bs.data?[paard.id] ?? const <String>{};
+          final rijders = [for (final s in alle) if (ids.contains(s.id)) s.naam];
+          if (eigenaar == null && rijders.isEmpty) return const SizedBox.shrink();
+          Widget regel(IconData i, String t) => Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(children: [
+                  Icon(i, size: 16, color: K.grijs),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(t, style: tekst(13, color: K.grijs, weight: FontWeight.w500))),
+                ]),
+              );
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (eigenaar != null) regel(Icons.person_outline_rounded, 'Eigenaar: ${eigenaar.naam}'),
+              if (rijders.isNotEmpty) regel(Icons.people_outline_rounded, 'Bijrijder${rijders.length == 1 ? '' : 's'}: ${rijders.join(', ')}'),
+            ]),
+          );
+        },
+      ),
     );
   }
 }
@@ -260,8 +269,8 @@ class _PaardFormulierState extends State<PaardFormulier> {
   Uint8List? _foto;
   String _fotoExt = 'png';
   bool _bezig = false;
-  Set<String>? _eigenaren; // alleen beheerder; null = nog niet geladen
-  late final Future<List<Profiel>> _profielen = Db.profielen();
+  late String? _eigenaar = widget.paard?.eigenaarId;
+  Set<String>? _bijrijders; // alleen beheerder; null = nog niet geladen
   bool get _admin => Db.profiel.value?.isAdmin ?? false;
 
   @override
@@ -304,7 +313,10 @@ class _PaardFormulierState extends State<PaardFormulier> {
         velden.remove('stal_id');
       }
       final id = await Db.bewaarPaard(widget.paard?.id, velden);
-      if (_admin && _eigenaren != null) await Db.zetEigenaren(id, _eigenaren!);
+      if (_admin) {
+        if (_eigenaar != widget.paard?.eigenaarId) await Db.zetEigenaar(id, _eigenaar);
+        if (_bijrijders != null) await Db.zetBijrijders(id, {..._bijrijders!}..remove(_eigenaar));
+      }
       if (_foto != null) {
         final pad = await Db.uploadFoto(id, _foto!, _fotoExt);
         final oud = widget.paard?.fotoPad;
@@ -455,35 +467,46 @@ class _PaardFormulierState extends State<PaardFormulier> {
                       onChanged: (v) => setState(() => _stalId = v),
                     ),
                     const SizedBox(height: 22),
-                    Text('Gekoppelde accounts', style: kop(17)),
+                    Text('Eigenaar en bijrijders', style: kop(17)),
                     const SizedBox(height: 2),
-                    Text('Deze stalgenoten mogen de dekens, het voer en de foto van dit paard aanpassen.',
+                    Text('De eigenaar telt mee in de verdeling van de diensten. Eigenaar en bijrijders mogen de dekens, het voer en de foto aanpassen.',
                         style: tekst(13, color: K.grijs)),
                     const SizedBox(height: 10),
-                    StreamBuilder<Map<String, Set<String>>>(
-                      stream: Db.eigenaren(),
-                      builder: (context, es) {
-                        if (es.hasData && _eigenaren == null) {
-                          _eigenaren = {...?es.data![widget.paard?.id ?? '']};
-                        }
-                        return FutureBuilder<List<Profiel>>(
-                          future: _profielen,
-                          builder: (context, ps) {
-                            final leden = (ps.data ?? const <Profiel>[]).where((x) => x.goedgekeurd).toList();
-                            if (!ps.hasData || _eigenaren == null) return const LinearProgressIndicator();
-                            return Wrap(spacing: 8, runSpacing: 8, children: [
-                              for (final lid in leden)
+                    StreamBuilder<List<Stalgenoot>>(
+                      stream: Db.stalgenoten(),
+                      builder: (context, sg) => StreamBuilder<Map<String, Set<String>>>(
+                        stream: Db.bijrijders(),
+                        builder: (context, bs) {
+                          if (bs.hasData && _bijrijders == null) {
+                            _bijrijders = {...?bs.data![widget.paard?.id ?? '']};
+                          }
+                          if (!sg.hasData || _bijrijders == null) return const LinearProgressIndicator();
+                          final alle = sg.data!;
+                          final eigenaren = alle.where((s) => !s.isBijrijder).toList();
+                          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            DropdownButtonFormField<String?>(
+                              value: eigenaren.any((s) => s.id == _eigenaar) ? _eigenaar : null,
+                              decoration: const InputDecoration(labelText: 'Eigenaar (of aanspreekpunt)'),
+                              items: [
+                                const DropdownMenuItem<String?>(value: null, child: Text('Nog geen eigenaar')),
+                                for (final s in eigenaren) DropdownMenuItem<String?>(value: s.id, child: Text(s.naam)),
+                              ],
+                              onChanged: (v) => setState(() => _eigenaar = v),
+                            ),
+                            const SizedBox(height: 12),
+                            Text('Bijrijders', style: tekst(13, weight: FontWeight.w700, color: K.grijs)),
+                            const SizedBox(height: 6),
+                            Wrap(spacing: 8, runSpacing: 8, children: [
+                              for (final s in alle.where((s) => s.id != _eigenaar))
                                 FilterChip(
-                                  label: Text(lid.naam),
-                                  selected: _eigenaren!.contains(lid.id),
-                                  selectedColor: K.groenZacht,
-                                  checkmarkColor: K.groenTekst,
-                                  onSelected: (aan) => setState(() => aan ? _eigenaren!.add(lid.id) : _eigenaren!.remove(lid.id)),
+                                  label: Text(s.naam),
+                                  selected: _bijrijders!.contains(s.id),
+                                  onSelected: (aan) => setState(() => aan ? _bijrijders!.add(s.id) : _bijrijders!.remove(s.id)),
                                 ),
-                            ]);
-                          },
-                        );
-                      },
+                            ]),
+                          ]);
+                        },
+                      ),
                     ),
                   ],
                   const SizedBox(height: 22),

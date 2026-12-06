@@ -248,7 +248,7 @@ class _DienstRijState extends State<DienstRij> {
     Widget actie;
     if (_bezig) {
       actie = const SizedBox(width: 44, height: 44, child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2)));
-    } else if (Db.instellingen.value?.alleenLezen ?? true) {
+    } else if ((Db.instellingen.value?.alleenLezen ?? true) || mij.isBijrijder) {
       // Leesstand: niets aan de agenda veranderen, dus geen knoppen
       actie = const SizedBox.shrink();
     } else if (d.open) {

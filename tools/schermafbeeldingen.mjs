@@ -123,5 +123,19 @@ await test('agendalog', '&tab=3', async (p) => {
   return (await p.getByText(/nam over van/).count()) > 0 ? 'OK' : 'niet gezien';
 });
 
+await test('verdeling en stalgenoten', '&tab=3', async (p) => {
+  await p.screenshot({ path: 'schermen/21-beheer-verdeling.png' });
+  for (let i = 0; i < 6 && (await p.getByRole('button', { name: /Stalgenoten beheren/ }).count()) === 0; i++) {
+    await p.mouse.move(195, 600);
+    await p.mouse.wheel(0, 500);
+    await p.waitForTimeout(700);
+  }
+  await tik(p, p.getByRole('button', { name: /Stalgenoten beheren/ }).first());
+  await p.screenshot({ path: 'schermen/22-stalgenoten.png' });
+  await tik(p, p.getByText('Eva').first());
+  await p.screenshot({ path: 'schermen/23-stalgenoot-bewerken.png' });
+  return (await p.getByText(/Bijrijder van/).count()) > 0 ? 'OK' : 'blad niet gezien';
+});
+
 writeFileSync('schermen/log.txt', log.join('\n') + '\n');
 await browser.close();

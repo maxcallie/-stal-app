@@ -67,19 +67,35 @@ class DemoData {
         voerAvond: voerA,
         bijgewerktOp: DateTime.now().subtract(const Duration(hours: 20)),
         bijgewerktDoor: 'demo-p2',
+        eigenaarId: const {
+          'demo-h1': 'demo-g2',
+          'demo-h2': 'demo-g3',
+          'demo-h3': 'demo-g3',
+          'demo-h4': 'demo-g4',
+          'demo-h5': 'demo-g6',
+          'demo-h6': 'demo-g1',
+          'demo-h7': 'demo-g2',
+        }[id],
       );
 
-  static final eigenaren = ValueNotifier<Map<String, Set<String>>>({
-    'demo-h1': {'demo-p2'},
-    'demo-h2': {'demo-p3'},
-    'demo-h6': {'demo-ik'},
+  static final stalgenoten = ValueNotifier<List<Stalgenoot>>([
+    Stalgenoot(id: 'demo-g1', naam: 'Max', rol: 'beheerder', profielId: 'demo-ik'),
+    Stalgenoot(id: 'demo-g2', naam: 'Sanne', profielId: 'demo-p2'),
+    Stalgenoot(id: 'demo-g3', naam: 'Tom', bijnamen: ['Tommie'], profielId: 'demo-p3'),
+    Stalgenoot(id: 'demo-g4', naam: 'Lisa', rol: 'agendabeheerder', profielId: 'demo-p4'),
+    Stalgenoot(id: 'demo-g5', naam: 'Eva', rol: 'bijrijder'),
+    Stalgenoot(id: 'demo-g6', naam: 'Noor'),
+  ]);
+
+  static final bijrijders = ValueNotifier<Map<String, Set<String>>>({
+    'demo-h1': {'demo-g5'},
   });
 
   static final diensten = ValueNotifier<List<Dienst>>(_maakDiensten());
   static List<Dienst> _maakDiensten() {
     final vandaag = DateTime.now();
     final d0 = DateTime(vandaag.year, vandaag.month, vandaag.day);
-    final namen = ['Sanne', 'Tom', null, 'Lisa', 'Max', null, 'Sanne', 'Tom', 'Lisa', null, 'Max', 'Sanne', null, 'Tom'];
+    final namen = ['Sanne', 'Tom', null, 'Lisa', 'Max', null, 'Sanne en Noor', 'Tom', 'Lisa', null, 'Max', 'Kees', null, 'Tom'];
     final ids = {'Sanne': 'demo-p2', 'Tom': 'demo-p3', 'Lisa': 'demo-p4', 'Max': 'demo-ik'};
     final lijst = <Dienst>[];
     for (var i = 0; i < 7; i++) {
@@ -100,16 +116,6 @@ class DemoData {
     return lijst;
   }
 
-  static final mededelingen = ValueNotifier<List<Mededeling>>([
-    Mededeling(
-      id: 'demo-m1',
-      titel: 'Weidewissel maandag',
-      bericht: 'De paarden van stal 1 t/m 6 gaan naar Weide Noord. Graag de hekken controleren bij het buitenzetten.',
-      vastgepind: true,
-      aangemaaktOp: DateTime.now().subtract(const Duration(hours: 5)),
-    ),
-  ]);
-
   // Omzetten naar database-rijen, zodat wijzigingen net zo werken als in de echte app.
   static Map<String, dynamic> paardMap(Paard p) => {
         'id': p.id,
@@ -122,7 +128,7 @@ class DemoData {
         'voer_ochtend': p.voerOchtend,
         'voer_avond': p.voerAvond,
         'stal_id': p.stalId,
-        'eigenaar_id': p.eigenaarId,
+        'eigenaar_stalgenoot_id': p.eigenaarId,
         'bijgewerkt_door': p.bijgewerktDoor,
         'bijgewerkt_op': p.bijgewerktOp?.toUtc().toIso8601String(),
         'vacht': p.vacht,

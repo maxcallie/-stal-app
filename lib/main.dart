@@ -316,7 +316,7 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
-    final admin = Db.profiel.value?.isAdmin ?? false;
+    final admin = Db.profiel.value?.isAgendaBeheer ?? false;
     final paginas = <Widget>[
       HomeScherm(naarTab: ga),
       const StalbordScherm(),

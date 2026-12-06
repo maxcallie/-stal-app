@@ -90,18 +90,10 @@ class Db {
       .order('begint_op', ascending: true)
       .map((rijen) => rijen.map(Dienst.fromMap).toList()));
 
-  static final _mededelingen = Live<List<Mededeling>>(() => isDemo ? DemoData.volg(DemoData.mededelingen) : sb
-      .from('mededelingen')
+  static final _stalgenoten = Live<List<Stalgenoot>>(() => isDemo ? DemoData.volg(DemoData.stalgenoten) : sb
+      .from('stalgenoten')
       .stream(primaryKey: ['id'])
-      .order('aangemaakt_op', ascending: false)
-      .map((rijen) {
-        final lijst = rijen.map(Mededeling.fromMap).toList();
-        lijst.sort((a, b) {
-          if (a.vastgepind != b.vastgepind) return a.vastgepind ? -1 : 1;
-          return b.aangemaaktOp.compareTo(a.aangemaaktOp);
-        });
-        return lijst;
-      }));
+      .map((rijen) => rijen.map(Stalgenoot.fromMap).toList()..sort((a, b) => a.naam.toLowerCase().compareTo(b.naam.toLowerCase()))));
 
   static final _elementen = Live<List<KaartElement>>(() => isDemo ? DemoData.volg(DemoData.elementen) : sb
       .from('kaart_elementen')
@@ -109,14 +101,14 @@ class Db {
       .order('aangemaakt_op', ascending: true)
       .map((rijen) => rijen.map(KaartElement.fromMap).toList()));
 
-  /// paard-id → de accounts die aan dat paard gekoppeld zijn
-  static final _eigenaren = Live<Map<String, Set<String>>>(() => isDemo ? DemoData.volg(DemoData.eigenaren) : sb
-      .from('paard_eigenaren')
-      .stream(primaryKey: ['paard_id', 'profiel_id'])
+  /// paard-id → stalgenoten die bijrijder zijn van dat paard
+  static final _bijrijders = Live<Map<String, Set<String>>>(() => isDemo ? DemoData.volg(DemoData.bijrijders) : sb
+      .from('paard_bijrijders')
+      .stream(primaryKey: ['paard_id', 'stalgenoot_id'])
       .map((rijen) {
         final m = <String, Set<String>>{};
         for (final r in rijen) {
-          m.putIfAbsent(r['paard_id'] as String, () => <String>{}).add(r['profiel_id'] as String);
+          m.putIfAbsent(r['paard_id'] as String, () => <String>{}).add(r['stalgenoot_id'] as String);
         }
         return m;
       }));
@@ -154,33 +146,92 @@ class Db {
 
 
   static Stream<List<KaartElement>> elementen() => _elementen.stream;
-  static Stream<Map<String, Set<String>>> eigenaren() => _eigenaren.stream;
+  static Stream<Map<String, Set<String>>> bijrijders() => _bijrijders.stream;
+  static Stream<List<Stalgenoot>> stalgenoten() => _stalgenoten.stream;
 
-  /// Beheerders mogen elk paard aanpassen, gekoppelde accounts alleen hun eigen paard.
-  static bool magPaardBewerken(String paardId, Map<String, Set<String>> eigenaren) {
+  /// Beheerders mogen elk paard aanpassen; de eigenaar en bijrijders alleen hun eigen paard.
+  static bool magPaardBewerken(Paard p, Map<String, Set<String>> bijrijders, List<Stalgenoot> stalgenoten) {
     final ik = profiel.value;
     if (ik == null) return false;
-    return ik.isAdmin || (eigenaren[paardId]?.contains(ik.id) ?? false);
+    if (ik.isAdmin) return true;
+    final mij = stalgenoten.where((s) => s.profielId == ik.id).map((s) => s.id).toSet();
+    return mij.contains(p.eigenaarId) || (bijrijders[p.id]?.any(mij.contains) ?? false);
   }
 
-  static Future<void> zetEigenaren(String paardId, Set<String> profielIds) async {
+  static Future<void> zetEigenaar(String paardId, String? stalgenootId) async {
     if (isDemo) {
-      DemoData.eigenaren.value = {...DemoData.eigenaren.value, paardId: {...profielIds}};
+      DemoData.werkPaardBij(paardId, {'eigenaar_stalgenoot_id': stalgenootId});
       return;
     }
-    await sb.from('paard_eigenaren').delete().eq('paard_id', paardId);
-    if (profielIds.isNotEmpty) {
-      await sb.from('paard_eigenaren').insert([for (final id in profielIds) {'paard_id': paardId, 'profiel_id': id}]);
+    await sb.from('paarden').update({'eigenaar_stalgenoot_id': stalgenootId}).eq('id', paardId);
+  }
+
+  static Future<void> zetBijrijders(String paardId, Set<String> stalgenootIds) async {
+    if (isDemo) {
+      DemoData.bijrijders.value = {...DemoData.bijrijders.value, paardId: {...stalgenootIds}};
+      return;
+    }
+    await sb.from('paard_bijrijders').delete().eq('paard_id', paardId);
+    if (stalgenootIds.isNotEmpty) {
+      await sb.from('paard_bijrijders').insert([for (final id in stalgenootIds) {'paard_id': paardId, 'stalgenoot_id': id}]);
     }
   }
+
+  /// Stalgenoot opslaan; geeft het id terug.
+  static Future<String> bewaarStalgenoot(String? id, Map<String, dynamic> velden) async {
+    if (isDemo) {
+      final lijst = [...DemoData.stalgenoten.value];
+      final nieuwId = id ?? DemoData.nieuwId();
+      final oud = lijst.where((s) => s.id == id).firstOrNull;
+      final s = Stalgenoot.fromMap({'id': nieuwId, 'profiel_id': oud?.profielId, ...velden});
+      if (oud == null) {
+        lijst.add(s);
+      } else {
+        lijst[lijst.indexOf(oud)] = s;
+      }
+      DemoData.stalgenoten.value = lijst;
+      return nieuwId;
+    }
+    if (id == null) {
+      final r = await sb.from('stalgenoten').insert(velden).select('id').single();
+      return r['id'] as String;
+    }
+    await sb.from('stalgenoten').update(velden).eq('id', id);
+    return id;
+  }
+
+  static Future<void> verwijderStalgenoot(String id) async {
+    if (isDemo) {
+      DemoData.stalgenoten.value = [for (final s in DemoData.stalgenoten.value) if (s.id != id) s];
+      return;
+    }
+    await sb.from('stalgenoten').delete().eq('id', id);
+  }
+
+  /// Koppelt een account aan een stalgenoot; het account wordt dan goedgekeurd en krijgt de rol.
+  static Future<void> koppelStalgenoot(String stalgenootId, String profielId) async {
+    if (isDemo) {
+      DemoData.stalgenoten.value = [
+        for (final s in DemoData.stalgenoten.value)
+          if (s.id == stalgenootId)
+            Stalgenoot(id: s.id, naam: s.naam, bijnamen: s.bijnamen, rol: s.rol, email: s.email, profielId: profielId)
+          else if (s.profielId == profielId)
+            Stalgenoot(id: s.id, naam: s.naam, bijnamen: s.bijnamen, rol: s.rol, email: s.email)
+          else
+            s
+      ];
+      return;
+    }
+    await sb.rpc('koppel_stalgenoot', params: {'p_stalgenoot': stalgenootId, 'p_profiel': profielId});
+  }
+
   static Stream<List<Paard>> paarden() => _paarden.stream;
   static Stream<List<Stal>> stallen() => _stallen.stream;
   static Stream<List<Dienst>> diensten() => _diensten.stream;
-  static Stream<List<Mededeling>> mededelingen() => _mededelingen.stream;
 
   /// Na uitloggen: verbindingen opnieuw opbouwen bij de volgende gebruiker.
   static void resetLive() {
-    for (final l in <Live<Object>>[_paarden, _stallen, _diensten, _mededelingen, _elementen, _eigenaren, _vinkjes]) {
+    for (final l in <Live<Object>>[_paarden, _stallen, _diensten, _stalgenoten, _elementen, _bijrijders, _vinkjes]) {
       l.reset();
     }
   }
@@ -336,31 +387,6 @@ class Db {
     // Verankerde onderdelen blijven staan
     await sb.from('stallen').delete().eq('vergrendeld', false);
     await sb.from('kaart_elementen').delete().eq('vergrendeld', false);
-  }
-
-  // ---------- Mededelingen ----------
-  static Future<void> plaatsMededeling(String titel, String bericht, {bool vastgepind = false}) async {
-    if (isDemo) {
-      DemoData.mededelingen.value = [
-        Mededeling(id: DemoData.nieuwId(), titel: titel, bericht: bericht, vastgepind: vastgepind, aangemaaktOp: DateTime.now()),
-        ...DemoData.mededelingen.value,
-      ];
-      return;
-    }
-    await sb.from('mededelingen').insert({'titel': titel, 'bericht': bericht, 'vastgepind': vastgepind});
-  }
-
-  static Future<void> verwijderMededeling(String id) async {
-    if (isDemo) {
-      DemoData.mededelingen.value = [for (final m in DemoData.mededelingen.value) if (m.id != id) m];
-      return;
-    }
-    await sb.from('mededelingen').delete().eq('id', id);
-  }
-
-  static Future<void> pinMededeling(String id, bool vast) async {
-    if (isDemo) return;
-    await sb.from('mededelingen').update({'vastgepind': vast}).eq('id', id);
   }
 
   // ---------- Google Agenda (via Edge Function) ----------
